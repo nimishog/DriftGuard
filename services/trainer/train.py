@@ -4,7 +4,7 @@ Runs as a short-lived sibling container (local) or a GitHub Actions job (cloud):
 
 1. reconcile active_model.json with the Redis live pointer (API rollbacks)
 2. join delayed ground-truth labels onto the drifted window
-3. train a Challenger on recent labelled traffic (+ down-weighted historical baseline)
+3. train a Challenger on recent labelled traffic (+ historical baseline capped at 10% of weight)
 4. score Champion and Challenger on the same holdout drawn from the drifted window
 5. gate -> promote (atomic artifact write, pointer flip, baseline refresh, reload webhook)
          or reject (history entry only)
@@ -125,10 +125,12 @@ def run(
 
         # 3. challenger: recent window + down-weighted historical baseline
         parts, weights = [win_train[[*FEATURE_COLUMNS, LABEL_COLUMN]]], [np.ones(len(win_train))]
-        if data_storage.exists("baseline_train.parquet") and settings.baseline_weight > 0:
+        if data_storage.exists("baseline_train.parquet") and settings.baseline_fraction > 0:
+            # history regularises but must not out-vote the new regime: cap its total weight
             base = data_storage.read_parquet("baseline_train.parquet")[[*FEATURE_COLUMNS, LABEL_COLUMN]]
-            parts.append(base)
-            weights.append(np.full(len(base), settings.baseline_weight))
+            if len(base):
+                parts.append(base)
+                weights.append(np.full(len(base), settings.baseline_fraction * len(win_train) / len(base)))
         train_df = pd.concat(parts, ignore_index=True)
         challenger = train_model(train_df, sample_weight=np.concatenate(weights))
 

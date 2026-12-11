@@ -1,0 +1,13 @@
+# Overrides for the integration suite: short safeguards so tests run in seconds.
+x-test-env: &test-env
+  DRIFTGUARD_COOLDOWN_SECONDS: "5"
+  DRIFTGUARD_LOCK_TTL_SECONDS: "20"
+  DRIFTGUARD_TRAINER_STARTUP_DELAY: "3"
+
+services:
+  serving-api:
+    environment: *test-env
+  monitor:
+    environment: *test-env
+  init:
+    environment: *test-env

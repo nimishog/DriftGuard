@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -14,8 +15,13 @@ import httpx
 import pytest
 
 API = os.environ.get("DRIFTGUARD_API", "http://localhost:8000")
+def _compose_cmd() -> str:
+    has_plugin = subprocess.run(["docker", "compose", "version"], capture_output=True).returncode == 0
+    return "docker compose" if has_plugin else "docker-compose"
+
+
 COMPOSE = os.environ.get(
-    "DRIFTGUARD_COMPOSE", "docker compose -f docker-compose.yml -f docker-compose.test.yml"
+    "DRIFTGUARD_COMPOSE", f"{_compose_cmd()} -f docker-compose.yml -f docker-compose.test.yml"
 ).split()
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
 
@@ -49,8 +55,15 @@ def docker_client():
 
 
 @pytest.fixture
-def fresh_stack(api):
-    """Reset Redis + registry + feature store, restart the hot path, re-seed v1."""
+def fresh_stack(api, docker_client):
+    """Reset Redis + registry + feature store, restart the hot path, re-seed v1.
+
+    Trainers still running from a previous test are killed first so they cannot
+    promote into the freshly seeded registry.
+    """
+    for c in trainer_containers(docker_client):
+        with contextlib.suppress(docker.errors.APIError):
+            c.kill()
     compose("exec", "-T", "redis", "redis-cli", "FLUSHALL")
     compose("run", "--rm", "init", "python", "-m", "services.bootstrap.seed", "--force")
     compose("restart", "serving-api", "monitor")

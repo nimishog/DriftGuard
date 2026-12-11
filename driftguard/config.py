@@ -38,7 +38,7 @@ class Settings:
 
     # champion / challenger gate: promote iff challenger - champion >= gate_margin
     gate_margin: float = 0.03
-    baseline_weight: float = 0.05
+    baseline_fraction: float = 0.10  # historical baseline gets this share of total training weight
     holdout_fraction: float = 0.2
 
     # docker-out-of-docker trainer

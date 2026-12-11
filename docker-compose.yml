@@ -1,0 +1,156 @@
+# DriftGuard — local-first stack.
+#   make up                  core stack (7 components)
+#   make up-bench            + Prometheus (benchmark profile, zero cost otherwise)
+#   docker compose --profile sim up simulator   background traffic
+name: driftguard
+
+x-env: &env
+  DRIFTGUARD_MODE: local
+  DRIFTGUARD_REDIS_URL: redis://redis:6379/0
+  DRIFTGUARD_API_URL: http://serving-api:8000
+  DRIFTGUARD_DATA_DIR: /app/data
+  DRIFTGUARD_MODELS_DIR: /app/models
+  DRIFTGUARD_WINDOW_SIZE: ${DRIFTGUARD_WINDOW_SIZE:-200}
+  DRIFTGUARD_COOLDOWN_SECONDS: ${DRIFTGUARD_COOLDOWN_SECONDS:-60}
+  DRIFTGUARD_LOCK_TTL_SECONDS: ${DRIFTGUARD_LOCK_TTL_SECONDS:-600}
+  DRIFTGUARD_GATE_MARGIN: ${DRIFTGUARD_GATE_MARGIN:-0.03}
+  DRIFTGUARD_TRAINER_IMAGE: driftguard-trainer:latest
+  DRIFTGUARD_DOCKER_NETWORK: driftguard_net
+  DRIFTGUARD_DATA_VOLUME: driftguard_data_store
+  DRIFTGUARD_MODELS_VOLUME: driftguard_model_registry
+  DRIFTGUARD_TRAINER_STARTUP_DELAY: ${DRIFTGUARD_TRAINER_STARTUP_DELAY:-0}
+
+x-core: &core
+  image: driftguard-core:latest
+  build:
+    context: .
+    dockerfile: docker/python.Dockerfile
+    target: core
+  networks: [driftguard_net]
+  environment: *env
+
+services:
+  # 4. Redis broker & state store
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", ""]
+    volumes: [redis_data:/data]
+    networks: [driftguard_net]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  # one-shot bootstrap: baseline data + Champion v1 (idempotent)
+  init:
+    <<: *core
+    command: ["python", "-m", "services.bootstrap.seed"]
+    volumes:
+      - data_store:/app/data
+      - model_registry:/app/models
+    restart: "no"
+
+  # 3. Serving API (hot path) — registry mounted READ-ONLY
+  serving-api:
+    <<: *core
+    command: ["uvicorn", "services.serving_api.app.asgi:app", "--host", "0.0.0.0", "--port", "8000",
+              "--no-access-log", "--timeout-graceful-shutdown", "5"]
+    ports: ["8000:8000"]
+    volumes:
+      - model_registry:/app/models:ro
+    depends_on:
+      redis: {condition: service_healthy}
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health/status',timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # 5. Drift monitor & orchestrator — DooD via the host docker socket
+  monitor:
+    <<: *core
+    command: ["python", "-m", "services.monitor.worker"]
+    volumes:
+      - data_store:/app/data:rw
+      - model_registry:/app/models:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      redis: {condition: service_healthy}
+      init: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:9100/metrics',timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # 1. Mission Control frontend
+  frontend:
+    image: driftguard-frontend:latest
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+    ports: ["5173:5173"]
+    networks: [driftguard_net]
+    depends_on: [serving-api]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5173/"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # 2. Traffic & drift simulator (standalone; also triggerable from the UI via the API)
+  simulator:
+    <<: *core
+    command: ["python", "-m", "services.simulator", "--mode", "normal", "--n", "100", "--loop", "5"]
+    depends_on:
+      serving-api: {condition: service_healthy}
+    profiles: [sim]
+
+  # 6. Ephemeral trainer image — built here, *run* only by the monitor via docker-py
+  trainer:
+    image: driftguard-trainer:latest
+    build:
+      context: .
+      dockerfile: docker/python.Dockerfile
+      target: trainer
+    profiles: [build]
+
+  # 8. Benchmark layer (zero resources unless --profile benchmark)
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=2h"]
+    volumes: [./bench/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    ports: ["9090:9090"]
+    networks: [driftguard_net]
+    depends_on: [serving-api, monitor]
+    profiles: [benchmark]
+
+  k6:
+    image: grafana/k6:0.54.0
+    command: ["run", "--summary-export", "/bench/results/k6_summary.json", "/bench/hotswap_load.js"]
+    environment:
+      API_URL: http://serving-api:8000
+    volumes: [./bench:/bench]
+    networks: [driftguard_net]
+    depends_on:
+      serving-api: {condition: service_healthy}
+    profiles: [benchmark-k6]
+
+networks:
+  driftguard_net:
+    name: driftguard_net
+    driver: bridge
+
+volumes:
+  data_store:
+    name: driftguard_data_store
+  model_registry:
+    name: driftguard_model_registry
+  redis_data:
+    name: driftguard_redis_data

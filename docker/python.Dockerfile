@@ -1,0 +1,18 @@
+# Shared dependency layers for every Python component; two thin targets on top.
+FROM python:3.12-slim AS deps
+COPY --from=ghcr.io/astral-sh/uv:0.5.9 /uv /usr/local/bin/uv
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_SYSTEM_PYTHON=1 UV_COMPILE_BYTECODE=1
+WORKDIR /app
+COPY pyproject.toml ./
+RUN uv pip install --no-cache -r pyproject.toml
+
+FROM deps AS core
+COPY driftguard ./driftguard
+COPY services ./services
+RUN mkdir -p /app/data /app/models
+EXPOSE 8000 9100
+CMD ["uvicorn", "services.serving_api.app.asgi:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+
+# Ephemeral trainer: same code, runs once and exits (spawned by the monitor via docker.sock)
+FROM core AS trainer
+CMD ["python", "-m", "services.trainer.train"]

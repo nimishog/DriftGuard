@@ -1,6 +1,6 @@
 PY      := uv run
-COMPOSE := docker compose
-COMPOSE_TEST := docker compose -f docker-compose.yml -f docker-compose.test.yml
+COMPOSE ?= $(shell docker compose version >/dev/null 2>&1 && echo 'docker compose' || echo docker-compose)
+COMPOSE_TEST := $(COMPOSE) -f docker-compose.yml -f docker-compose.test.yml
 
 .PHONY: install test test-unit test-api test-frontend test-integration test-e2e bench lint \
         build up up-test up-bench down logs screenshots k6 eval
