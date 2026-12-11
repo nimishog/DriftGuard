@@ -1,0 +1,39 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
+
+from driftguard import keys, streams
+from driftguard.schemas import FeedbackRequest, PredictRequest, PredictResponse
+from services.serving_api.app.inference import ModelUnavailableError, log_record, predict_core
+
+router = APIRouter()
+
+
+@router.post("/predict", response_model=PredictResponse)
+def predict(req: PredictRequest, request: Request, background: BackgroundTasks) -> PredictResponse:
+    ctx = request.app.state.ctx
+    try:
+        resp, record = predict_core(ctx, req)
+    except ModelUnavailableError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    background.add_task(log_record, ctx, record)
+    return resp
+
+
+def record_feedback(ctx, items: list[dict]) -> dict:  # type: ignore[no-untyped-def]
+    streams.log_labels(ctx.redis, items, ttl=ctx.settings.label_ttl_seconds)
+    preds = streams.fetch_predictions(ctx.redis, [i["request_id"] for i in items])
+    pairs = [f"{preds[i['request_id']]},{i['label']}" for i in items if i["request_id"] in preds]
+    if pairs:
+        ctx.redis.lpush(keys.FEEDBACK_RECENT, *pairs)
+        ctx.redis.ltrim(keys.FEEDBACK_RECENT, 0, 499)
+    return {"accepted": len(items), "matched": len(pairs)}
+
+
+@router.post("/feedback")
+def feedback(body: FeedbackRequest, request: Request) -> dict:
+    ctx = request.app.state.ctx
+    try:
+        return record_feedback(ctx, [i.model_dump() for i in body.items])
+    except Exception as exc:
+        raise HTTPException(503, f"label store unavailable: {exc}") from exc

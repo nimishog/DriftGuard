@@ -27,8 +27,8 @@ def test_build_storages_local(tmp_path):
 def test_build_storages_cloud(monkeypatch):
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     with mock_aws():
-        boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="dg")
-        d, m = build_storages(Settings(mode="cloud", r2_bucket="dg", r2_access_key_id="k", r2_secret_access_key="s"))
+        boto3.client("s3", region_name="us-east-1").create_bucket(Bucket="driftguard")
+        d, m = build_storages(Settings(mode="cloud", r2_bucket="driftguard", r2_access_key_id="k", r2_secret_access_key="s"))
         assert isinstance(d, R2Storage) and isinstance(m, R2Storage)
         d.write_bytes("x", b"1")
         assert not m.exists("x")

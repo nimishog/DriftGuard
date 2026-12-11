@@ -70,3 +70,46 @@ def dumps(model: Any) -> bytes:
 
 def loads(data: bytes) -> Any:
     return joblib.load(io.BytesIO(data))
+
+
+class FastLinearScorer:
+    """Pure-numpy scorer compiled from our sklearn Pipeline.
+
+    Avoids per-request pandas/ColumnTransformer overhead on the hot path (~50x faster)
+    while producing the same probabilities as ``pipeline.predict_proba``.
+    """
+
+    def __init__(self, pipeline: Pipeline) -> None:
+        pre: ColumnTransformer = pipeline.named_steps["pre"]
+        clf: LogisticRegression = pipeline.named_steps["clf"]
+        scaler: StandardScaler = pre.named_transformers_["num"]
+        ohe: OneHotEncoder = pre.named_transformers_["cat"]
+        self.mean = np.asarray(scaler.mean_, dtype=float)
+        self.scale = np.asarray(scaler.scale_, dtype=float)
+        self.categories = {c: i for i, c in enumerate(ohe.categories_[0])}
+        coef = np.asarray(clf.coef_[0], dtype=float)
+        k, n_cat = len(CONTINUOUS_FEATURES), len(self.categories)
+        self.w_num = coef[:k]
+        self.w_cat = coef[k:k + n_cat]
+        self.w_hour = coef[k + n_cat:k + n_cat + 2]
+        self.bias = float(clf.intercept_[0])
+
+    def __call__(self, features: dict[str, Any]) -> float:
+        x = np.fromiter((features[c] for c in CONTINUOUS_FEATURES), dtype=float, count=len(CONTINUOUS_FEATURES))
+        z = self.bias + float(np.dot((x - self.mean) / self.scale, self.w_num))
+        idx = self.categories.get(features["channel"])
+        if idx is not None:
+            z += self.w_cat[idx]
+        h = 2 * np.pi * float(features["hour"]) / 24
+        z += self.w_hour[0] * np.sin(h) + self.w_hour[1] * np.cos(h)
+        return float(1.0 / (1.0 + np.exp(-z)))
+
+
+def compile_scorer(model: Any):  # type: ignore[no-untyped-def]
+    """Return ``f(features_dict) -> P(y=1)``; fast path for our pipeline, generic otherwise."""
+    try:
+        return FastLinearScorer(model)
+    except (AttributeError, KeyError, TypeError, IndexError):
+        def generic(features: dict[str, Any]) -> float:
+            return float(model.predict_proba(to_frame([features]))[0, 1])
+        return generic

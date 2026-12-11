@@ -91,6 +91,7 @@ def test_snapshot_pairs_model_with_its_version(manager):
             model, version = manager.snapshot()
             if model.tag != version:
                 mismatches.append((model.tag, version))
+            time.sleep(0)  # yield the GIL so the swapper makes progress
 
     readers = [threading.Thread(target=reader) for _ in range(8)]
     for t in readers:
