@@ -11,10 +11,12 @@ export default {
       colors: {
         bg: "rgb(var(--bg) / <alpha-value>)",
         surface: "rgb(var(--surface) / <alpha-value>)",
+        "surface-2": "rgb(var(--surface-2) / <alpha-value>)",
         line: "rgb(var(--line) / <alpha-value>)",
         ink: "rgb(var(--ink) / <alpha-value>)",
         muted: "rgb(var(--muted) / <alpha-value>)",
         accent: "rgb(var(--accent) / <alpha-value>)",
+        "accent-2": "rgb(var(--accent-2) / <alpha-value>)",
         healthy: "rgb(var(--healthy) / <alpha-value>)",
         drift: "rgb(var(--drift) / <alpha-value>)",
         retrain: "rgb(var(--retrain) / <alpha-value>)",

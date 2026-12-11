@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Browser, expect
 
-from tests.integration.conftest import compose, wait_healthy
+from tests.e2e.conftest import reset_stack
 
 pytestmark = pytest.mark.e2e
 OUT = Path(__file__).resolve().parents[2] / "docs" / "screenshots"
@@ -27,10 +27,7 @@ def new_page(browser: Browser, theme: str, mobile: bool = False):
 
 @pytest.fixture(scope="module")
 def populated():
-    compose("exec", "-T", "redis", "redis-cli", "FLUSHALL")
-    compose("run", "--rm", "init", "python", "-m", "services.bootstrap.seed", "--force")
-    compose("restart", "serving-api", "monitor")
-    wait_healthy()
+    reset_stack()
 
 
 @pytest.mark.parametrize("theme", ["dark", "light"])

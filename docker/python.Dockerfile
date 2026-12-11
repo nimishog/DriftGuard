@@ -11,7 +11,8 @@ COPY driftguard ./driftguard
 COPY services ./services
 RUN mkdir -p /app/data /app/models
 EXPOSE 8000 9100
-CMD ["uvicorn", "services.serving_api.app.asgi:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+# $PORT lets the same image run on Cloud Run (PORT=8080) and locally (8000)
+CMD ["sh", "-c", "exec uvicorn services.serving_api.app.asgi:app --host 0.0.0.0 --port ${PORT:-8000} --no-access-log"]
 
 # Ephemeral trainer: same code, runs once and exits (spawned by the monitor via docker.sock)
 FROM core AS trainer

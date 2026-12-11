@@ -1,0 +1,39 @@
+# Cloud-mode Ephemeral Trainer.
+# The Serving API (Cloud Run, DRIFTGUARD_MODE=cloud) evaluates drift inline and, on a breach,
+# fires a repository_dispatch event (GitHubDispatchTrigger). This job is the trainer: it
+# reads the window from R2, trains + gates the challenger, promotes it to R2 and flips the
+# live pointer in Upstash Redis. Serving instances pick the new version up within 30 s.
+name: retrain
+
+on:
+  repository_dispatch:
+    types: [driftguard-retrain]
+
+concurrency:
+  group: driftguard-retrain   # belt-and-braces on top of the Redis NX lock
+  cancel-in-progress: false
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DRIFTGUARD_MODE: cloud
+      DRIFTGUARD_REDIS_URL: ${{ secrets.DRIFTGUARD_REDIS_URL }}
+      DRIFTGUARD_API_URL: ${{ secrets.DRIFTGUARD_API_URL }}
+      DRIFTGUARD_R2_BUCKET: ${{ secrets.DRIFTGUARD_R2_BUCKET }}
+      DRIFTGUARD_R2_ENDPOINT_URL: ${{ secrets.DRIFTGUARD_R2_ENDPOINT_URL }}
+      DRIFTGUARD_R2_ACCESS_KEY_ID: ${{ secrets.DRIFTGUARD_R2_ACCESS_KEY_ID }}
+      DRIFTGUARD_R2_SECRET_ACCESS_KEY: ${{ secrets.DRIFTGUARD_R2_SECRET_ACCESS_KEY }}
+      JOB_ID: ${{ github.event.client_payload.job_id }}
+      TARGET_VERSION: ${{ github.event.client_payload.target_version }}
+      WINDOW_PATH: ${{ github.event.client_payload.window_path }}
+      TRIGGER_CAUSE: ${{ github.event.client_payload.trigger_cause }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+      - run: uv sync --no-dev --extra cloud
+      - name: Train, gate and promote
+        run: uv run python -m services.trainer.train

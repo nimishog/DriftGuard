@@ -5,7 +5,7 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
-from tests.integration.conftest import compose, wait_healthy
+from tests.e2e.conftest import reset_stack
 
 pytestmark = pytest.mark.e2e
 
@@ -20,10 +20,7 @@ def test_landing_explains_project_and_links_to_app(page: Page, base_url):
 
 
 def test_severe_drift_heals_live(page: Page, base_url):
-    compose("exec", "-T", "redis", "redis-cli", "FLUSHALL")
-    compose("run", "--rm", "init", "python", "-m", "services.bootstrap.seed", "--force")
-    compose("restart", "serving-api", "monitor")
-    wait_healthy()
+    reset_stack()
     page.goto(base_url + "/app")
     expect(page.get_by_test_id("model-badge")).to_contain_text("v1", timeout=15_000)
     page.get_by_test_id("btn-severe").click()

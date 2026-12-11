@@ -1,0 +1,8 @@
+{
+  "generated_at": null,
+  "hotswap": { "failed_rate": null, "rps": null, "total_requests": null, "p95_ms": null, "p99_ms": null, "served_v1": null, "served_v2": null },
+  "mttr_s": null,
+  "recovery": { "acc_pre": null, "acc_drift": null, "acc_post": null, "f1_pre": null, "f1_drift": null, "f1_post": null },
+  "detection": { "fpr": null, "ks_ms": null, "detect_rate_1sigma": null },
+  "noisy_neighbor": { "idle_p95_ms": null, "training_p95_ms": null }
+}

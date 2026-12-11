@@ -3,7 +3,7 @@ COMPOSE ?= $(shell docker compose version >/dev/null 2>&1 && echo 'docker compos
 COMPOSE_TEST := $(COMPOSE) -f docker-compose.yml -f docker-compose.test.yml
 
 .PHONY: install test test-unit test-api test-frontend test-integration test-e2e bench lint \
-        build up up-test up-bench down logs screenshots k6 eval
+        build up up-test up-bench down logs screenshots k6 eval reset e2e-image noisy publish
 
 install:
 	uv sync
@@ -23,8 +23,19 @@ test-frontend:
 test-integration:
 	$(PY) pytest -m integration -p no:cacheprovider
 
-test-e2e:
-	$(PY) pytest -m e2e -k "not screenshots"
+E2E_RUN := docker run --rm --network host --user $(shell id -u):$(shell id -g) -e HOME=/tmp -v $(CURDIR):/work -w /work -e DRIFTGUARD_E2E_RESET=0 driftguard-e2e:latest
+
+e2e-image:
+	docker build -f docker/e2e.Dockerfile -t driftguard-e2e:latest .
+
+reset:  ## fresh Redis + re-seeded Champion v1, hot path restarted
+	$(COMPOSE) exec -T redis redis-cli FLUSHALL
+	$(COMPOSE) run --rm init python -m services.bootstrap.seed --force
+	$(COMPOSE) restart serving-api monitor
+	@until curl -sf localhost:8000/health/status >/dev/null; do sleep 1; done
+
+test-e2e: e2e-image reset
+	$(E2E_RUN) pytest -m e2e tests/e2e/test_dashboard.py -p no:cacheprovider
 
 lint:
 	$(PY) ruff check driftguard services tests bench
@@ -52,15 +63,20 @@ down:
 logs:
 	$(COMPOSE) logs -f --tail=100
 
-screenshots:
-	$(PY) playwright install chromium
-	$(PY) pytest -m e2e tests/e2e/test_screenshots.py
+screenshots: e2e-image reset
+	$(E2E_RUN) pytest -m e2e tests/e2e/test_screenshots.py -p no:cacheprovider
 
 k6:
 	k6 run --summary-export bench/results/k6_summary.json bench/hotswap_load.js | tee bench/results/k6_output.txt
 
 eval:
-	$(PY) python bench/eval_pipeline.py --runs 20 --live --out bench/results
+	$(PY) python bench/eval_pipeline.py --runs 10 --live --out bench/results
+
+noisy:
+	$(PY) python bench/noisy_neighbor.py --api http://localhost:8000
+
+publish:  ## copy benchmark numbers into the landing page + README summary
+	$(PY) python bench/publish_results.py
 
 bench:
 	$(PY) pytest -m bench
