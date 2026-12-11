@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
 from dataclasses import dataclass, field
@@ -67,10 +68,8 @@ class AppContext:
             finally:
                 set_state(self.redis, PipelineState.HEALTHY)
             metrics.MODEL_SWAP_DURATION.set(result.duration_s)
-            try:
+            with contextlib.suppress(ValueError):
                 metrics.ACTIVE_MODEL_VERSION.set(version_number(version))
-            except ValueError:
-                pass
             try:
                 ptr = self.read_pointer()
                 if source == "rollback" or ptr is None or ptr.version != version:

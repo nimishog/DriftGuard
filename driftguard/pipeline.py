@@ -115,7 +115,8 @@ class WindowProcessor:
             (fd for fd in report.features.values() if fd.method == "ks"),
             key=lambda fd: fd.p_value or 1.0, default=None,
         )
-        msg = f"Window {report.window_id}: n={report.n}, evaluated {len(report.features)} features in {report.compute_ms:.1f} ms"
+        msg = (f"Window {report.window_id}: n={report.n}, evaluated {len(report.features)} features "
+               f"in {report.compute_ms:.1f} ms")
         if worst is not None:
             msg += f" (min KS p={worst.p_value:.2g} on {worst.feature})"
         self.bus.publish("STREAM", "window_evaluated", msg, {

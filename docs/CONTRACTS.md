@@ -80,7 +80,7 @@ The API cannot write to `model_registry`. A rollback therefore writes the Redis 
 - Environment: `JOB_ID`, `TARGET_VERSION`, `WINDOW_PATH`, `TRIGGER_CAUSE`, plus `DRIFTGUARD_*` settings
 - Label: `driftguard.job_id=<job_id>`
 
-Gate: the challenger is promoted only if `challenger_f1 - champion_f1 >= gate_margin` (default 0.01). Both models are scored on the same holdout set, which is drawn from the drifted window.
+Gate: the challenger is promoted only if `challenger_f1 - champion_f1 >= gate_margin` (default 0.03; at a 40-sample holdout this gives about 4% unnecessary promotions on clean windows and 100% promotion under severe drift). Both models are scored on the same holdout set, which is drawn from the drifted window.
 
 ## Frontend test ids
 The Vitest and Playwright suites look up these `data-testid` hooks.

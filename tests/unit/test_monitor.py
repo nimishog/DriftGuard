@@ -2,7 +2,6 @@
 
 from unittest.mock import MagicMock
 
-import pandas as pd
 import pytest
 
 from driftguard import keys, oracle, streams
@@ -11,9 +10,9 @@ from driftguard.events import get_state, set_state
 from driftguard.locks import Cooldown, RetrainLock
 from driftguard.metrics import FEATURE_DRIFT_PVALUE
 from driftguard.schemas import (
+    FEATURE_COLUMNS,
     ActivePointer,
     DriftReport,
-    FEATURE_COLUMNS,
     PipelineState,
 )
 from services.monitor.worker import DriftMonitor
@@ -70,7 +69,7 @@ def test_processes_every_full_window_and_buffers_remainder(monitor, redis):
 def test_archives_window_with_joined_labels(monitor, redis, data_storage):
     df = oracle.generate(200, seed=3)
     ids = feed(redis, df)
-    streams.log_labels(redis, [{"request_id": r, "label": int(y)} for r, y in zip(ids[:100], df.label[:100])])
+    streams.log_labels(redis, [{"request_id": r, "label": int(y)} for r, y in zip(ids[:100], df.label[:100], strict=False)])
     [outcome] = monitor.poll_once(block_ms=None)
     assert data_storage.list("batches/") == [outcome.batch_path]
     batch = data_storage.read_parquet(outcome.batch_path)

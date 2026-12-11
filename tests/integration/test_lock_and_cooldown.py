@@ -5,7 +5,11 @@ import time
 import pytest
 
 from tests.integration.conftest import (
-    all_events, simulate, trainer_containers, wait_for_event, wait_until,
+    all_events,
+    simulate,
+    trainer_containers,
+    wait_for_event,
+    wait_until,
 )
 
 pytestmark = pytest.mark.integration

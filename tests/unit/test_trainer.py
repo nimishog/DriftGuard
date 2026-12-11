@@ -2,17 +2,17 @@
 
 import json
 
-import numpy as np
 import httpx
+import numpy as np
 import pytest
 import respx
 
 from driftguard import keys, oracle, streams
 from driftguard.adapters.trigger import RetrainJob
+from driftguard.events import get_state
 from driftguard.locks import RetrainLock
 from driftguard.registry import ModelRegistry
-from driftguard.schemas import ActivePointer, FEATURE_COLUMNS, ModelStatus, PipelineState
-from driftguard.events import get_state
+from driftguard.schemas import FEATURE_COLUMNS, ActivePointer, ModelStatus, PipelineState
 from services.trainer import train as trainer
 from tests.helpers import events
 
@@ -27,7 +27,7 @@ def make_window(data_storage, redis, mode, *, n=250, seed=11, labels="redis"):
     df["model_version"] = "v1"
     df["ts"] = 1.0
     if labels == "redis":
-        streams.log_labels(redis, [{"request_id": r, "label": int(y)} for r, y in zip(df.request_id, df.label)])
+        streams.log_labels(redis, [{"request_id": r, "label": int(y)} for r, y in zip(df.request_id, df.label, strict=False)])
         df["label"] = np.nan
     elif labels == "none":
         df["label"] = np.nan

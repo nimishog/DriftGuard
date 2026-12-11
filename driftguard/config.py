@@ -37,7 +37,7 @@ class Settings:
     cooldown_seconds: int = 60
 
     # champion / challenger gate: promote iff challenger - champion >= gate_margin
-    gate_margin: float = 0.01
+    gate_margin: float = 0.03
     baseline_weight: float = 0.05
     holdout_fraction: float = 0.2
 

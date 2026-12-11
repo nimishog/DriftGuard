@@ -19,8 +19,8 @@ def _swap(ctx, version: str, source: str, ok_type: str, verb: str) -> dict:  # t
         raise HTTPException(409, str(exc)) from exc
     body = {"version": res.version, "previous_version": res.previous_version,
             "duration_ms": round(res.duration_s * 1000, 3)}
-    ctx.bus.publish("SERVE", ok_type,
-                    f"{verb} {res.previous_version} → {res.version} in {body['duration_ms']:.1f} ms (zero downtime)", body)
+    msg = f"{verb} {res.previous_version} → {res.version} in {body['duration_ms']:.1f} ms (zero downtime)"
+    ctx.bus.publish("SERVE", ok_type, msg, body)
     return body
 
 

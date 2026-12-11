@@ -4,7 +4,6 @@ import pytest
 import redis as redis_lib
 from fastapi.testclient import TestClient
 
-from driftguard import keys
 from driftguard.events import set_state
 from driftguard.locks import Cooldown, RetrainLock
 from driftguard.schemas import PipelineState
