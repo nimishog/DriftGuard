@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import io
 import json
+import os
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -53,52 +55,120 @@ class LocalFSStorage(StorageAdapter):
     """Files under ``root``; atomic_write = write ``<key>.tmp`` then ``os.replace``."""
 
     def __init__(self, root: str) -> None:
-        raise NotImplementedError
+        self.root = Path(root)
+
+    def _path(self, key: str) -> Path:
+        p = (self.root / key).resolve()
+        if self.root.resolve() not in p.parents and p != self.root.resolve():
+            raise ValueError(f"key escapes storage root: {key!r}")
+        return p
 
     def read_bytes(self, key: str) -> bytes:
-        raise NotImplementedError
+        try:
+            return self._path(key).read_bytes()
+        except FileNotFoundError:
+            raise FileNotFoundError(key) from None
 
     def write_bytes(self, key: str, data: bytes) -> None:
-        raise NotImplementedError
+        p = self._path(key)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
 
     def atomic_write(self, key: str, data: bytes) -> None:
-        raise NotImplementedError
+        p = self._path(key)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_name(p.name + ".tmp")
+        try:
+            with open(tmp, "wb") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, p)  # POSIX atomic rename: readers see old or new, never partial
+        finally:
+            if tmp.exists():
+                tmp.unlink()
 
     def exists(self, key: str) -> bool:
-        raise NotImplementedError
+        return self._path(key).is_file()
 
     def list(self, prefix: str = "") -> list[str]:
-        raise NotImplementedError
+        if not self.root.exists():
+            return []
+        keys = (
+            p.relative_to(self.root).as_posix()
+            for p in self.root.rglob("*")
+            if p.is_file() and not p.name.endswith(".tmp")
+        )
+        return sorted(k for k in keys if k.startswith(prefix))
 
     def delete(self, key: str) -> None:
-        raise NotImplementedError
+        self._path(key).unlink(missing_ok=True)
 
 
 class R2Storage(StorageAdapter):
-    """Cloudflare R2 / any S3-compatible bucket, namespaced by ``prefix``."""
+    """Cloudflare R2 / any S3-compatible bucket, namespaced by ``prefix``.
+
+    S3 PUTs are atomic per object, so ``atomic_write`` is a plain put.
+    """
 
     def __init__(self, bucket: str, prefix: str = "", client: Any = None, **client_kwargs: Any):
-        raise NotImplementedError
+        if client is None:
+            import boto3
+
+            client = boto3.client("s3", **client_kwargs)
+        self.client = client
+        self.bucket = bucket
+        self.prefix = prefix
+
+    def _k(self, key: str) -> str:
+        return f"{self.prefix}{key}"
 
     def read_bytes(self, key: str) -> bytes:
-        raise NotImplementedError
+        try:
+            return self.client.get_object(Bucket=self.bucket, Key=self._k(key))["Body"].read()
+        except self.client.exceptions.NoSuchKey:
+            raise FileNotFoundError(key) from None
 
     def write_bytes(self, key: str, data: bytes) -> None:
-        raise NotImplementedError
+        self.client.put_object(Bucket=self.bucket, Key=self._k(key), Body=data)
 
     def atomic_write(self, key: str, data: bytes) -> None:
-        raise NotImplementedError
+        self.write_bytes(key, data)
 
     def exists(self, key: str) -> bool:
-        raise NotImplementedError
+        from botocore.exceptions import ClientError
+
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=self._k(key))
+            return True
+        except ClientError:
+            return False
 
     def list(self, prefix: str = "") -> list[str]:
-        raise NotImplementedError
+        out: list[str] = []
+        paginator = self.client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=self._k(prefix)):
+            out.extend(o["Key"][len(self.prefix):] for o in page.get("Contents", []))
+        return sorted(out)
 
     def delete(self, key: str) -> None:
-        raise NotImplementedError
+        self.client.delete_object(Bucket=self.bucket, Key=self._k(key))
 
 
 def build_storages(settings: Any) -> tuple[StorageAdapter, StorageAdapter]:
     """Return (data_storage, model_storage) for the configured mode."""
-    raise NotImplementedError
+    if settings.mode == "cloud":
+        kwargs: dict[str, Any] = {}
+        if settings.r2_endpoint_url:
+            kwargs["endpoint_url"] = settings.r2_endpoint_url
+        if settings.r2_access_key_id:
+            kwargs["aws_access_key_id"] = settings.r2_access_key_id
+            kwargs["aws_secret_access_key"] = settings.r2_secret_access_key
+        import boto3
+
+        client = boto3.client("s3", region_name="auto" if settings.r2_endpoint_url else None, **kwargs)
+        return (
+            R2Storage(settings.r2_bucket, prefix="data/", client=client),
+            R2Storage(settings.r2_bucket, prefix="models/", client=client),
+        )
+    return LocalFSStorage(settings.data_dir), LocalFSStorage(settings.models_dir)

@@ -28,4 +28,8 @@ FEATURE_DRIFT_PSI = Gauge(
 
 def record_drift(report) -> None:  # type: ignore[no-untyped-def]
     """Update drift gauges from a DriftReport."""
-    raise NotImplementedError
+    for name, fd in report.features.items():
+        if fd.method == "ks" and fd.p_value is not None:
+            FEATURE_DRIFT_PVALUE.labels(feature=name).set(fd.p_value)
+        elif fd.psi is not None:
+            FEATURE_DRIFT_PSI.labels(feature=name).set(fd.psi)

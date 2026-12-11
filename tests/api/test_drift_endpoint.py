@@ -30,7 +30,8 @@ def test_empty_state(client):
     body = client.get("/metrics/drift", params={"feature": "amount"}).json()
     assert body["feature"] == "amount"
     assert body["features"] == list(FEATURE_COLUMNS)
-    assert body["method"] == "ks" and body["threshold"] == 0.05
+    assert body["method"] == "ks"
+    assert body["threshold"] == pytest.approx(0.05 / 4)  # Bonferroni across 4 KS features
     assert body["latest"] is None and body["trend"] == [] and body["histogram"] is None
 
 
