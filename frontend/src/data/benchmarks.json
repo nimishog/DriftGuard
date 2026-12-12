@@ -1,15 +1,15 @@
 {
-  "generated_at": "2026-12-11",
+  "generated_at": "2026-12-12",
   "hotswap": {
     "failed_rate": 0,
     "rps": 400,
     "total_requests": 36002,
-    "p95_ms": 2.03,
-    "p99_ms": 3.16,
-    "served_v1": 36001,
-    "served_v2": null
+    "p95_ms": 1.82,
+    "p99_ms": 3.1,
+    "served_v1": 9297,
+    "served_v2": 26704
   },
-  "mttr_s": 2.48,
+  "mttr_s": 3.11,
   "recovery": {
     "acc_pre": 0.9423,
     "acc_drift": 0.4704499999999999,
@@ -20,7 +20,7 @@
   },
   "detection": {
     "fpr": 0.024,
-    "ks_ms": 6.0409695285930605,
+    "ks_ms": 5.795720925008092,
     "detect_rate_1sigma": 1.0
   },
   "noisy_neighbor": {

@@ -5,7 +5,7 @@ Family-wise α = 0.05 (Bonferroni: p < 0.0125 per KS feature), PSI alert ≥ 0.2
 | Metric | Value |
 |---|---|
 | False Positive Rate (clean windows) | 2.4% of 250 windows |
-| Drift tests per window (6 features) | 6.0 ms mean · 7.6 ms p95 |
+| Drift tests per window (6 features) | 5.8 ms mean · 7.8 ms p95 |
 
 | Shift (σ) | Detected | In 1st window | Time-to-detect (windows) | Time-to-detect (samples) |
 |---|---|---|---|---|
@@ -25,10 +25,10 @@ Family-wise α = 0.05 (Bonferroni: p < 0.0125 per KS feature), PSI alert ≥ 0.2
 
 | Phase | Mean (s) | p50 (s) | p95 (s) |
 |---|---|---|---|
-| Drift detection | 0.13 | 0.12 | 0.15 |
-| Lock + Docker spawn | 2.14 | 2.17 | 2.24 |
-| Retrain + validate | 0.16 | 0.17 | 0.17 |
-| Hot-swap live | 0.05 | 0.05 | 0.06 |
-| **Total MTTR** | 2.48 | 2.52 | 2.59 |
+| Drift detection | 0.11 | 0.11 | 0.13 |
+| Lock + Docker spawn | 2.68 | 2.67 | 2.75 |
+| Retrain + validate | 0.26 | 0.25 | 0.37 |
+| Hot-swap live | 0.06 | 0.05 | 0.09 |
+| **Total MTTR** | 3.11 | 3.08 | 3.26 |
 
 _10 live runs against the docker-compose stack (CPU only)._

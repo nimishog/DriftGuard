@@ -98,6 +98,7 @@ def run(
     champion_f1: float | None = None
     challenger_f1: float | None = None
     t0 = time.perf_counter()
+    trained = False  # whether the run got as far as a gate decision
     try:
         if settings.trainer_startup_delay:
             time.sleep(settings.trainer_startup_delay)
@@ -114,7 +115,12 @@ def run(
         version = _resolve_version(registry, job.target_version)
 
         # 2. labelled drifted window (delayed ground truth)
-        window = _labelled_window(data_storage.read_parquet(job.window_path), redis)
+        raw_window = data_storage.read_parquet(job.window_path)
+        window = _labelled_window(raw_window, redis)
+        deadline = time.monotonic() + settings.label_wait_seconds
+        while len(window) < MIN_LABELLED and time.monotonic() < deadline:
+            time.sleep(0.25)  # delayed ground truth may still be arriving
+            window = _labelled_window(raw_window, redis)
         if len(window) < MIN_LABELLED:
             raise TrainingError(f"only {len(window)} labelled rows in window (need {MIN_LABELLED})")
         y = window[LABEL_COLUMN]
@@ -148,6 +154,7 @@ def run(
             "train_seconds": round(time.perf_counter() - t0, 3), "reason": decision.reason,
         }
 
+        trained = True
         if not decision.passed:
             registry.reject(version, challenger_score=challenger_f1, champion_score=champion_f1,
                             trigger_cause=job.trigger_cause, metrics=run_metrics)
@@ -178,7 +185,11 @@ def run(
         return TrainResult(job.job_id, version, "failed", champion_f1, challenger_f1, str(exc))
     finally:
         try:
-            Cooldown(redis, settings.cooldown_seconds).mark()
+            cooldown = Cooldown(redis, settings.cooldown_seconds)
+            if trained:
+                cooldown.mark()
+            else:  # could not train (e.g. no labels yet): short backoff, keep the retrain budget
+                cooldown.mark(time.time() - max(0.0, settings.cooldown_seconds - settings.failure_cooldown_seconds))
             lock.release(job.job_id)
         except Exception as exc:  # TTL will free the lock if Redis is unreachable
             log.error("could not release lock / mark cooldown: %s", exc)
@@ -194,7 +205,8 @@ def _notify_reload(settings: Settings, http: Any, version: str, bus: EventBus, r
 
         http = httpx.Client(timeout=15)
     try:
-        r = http.post(f"{settings.api_url}/internal/reload", json={"version": version})
+        headers = {"X-DriftGuard-Key": settings.admin_key} if settings.admin_key else {}
+        r = http.post(f"{settings.api_url}/internal/reload", json={"version": version}, headers=headers)
         if r.status_code >= 300:
             raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
     except Exception as exc:

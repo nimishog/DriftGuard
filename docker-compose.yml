@@ -19,6 +19,7 @@ x-env: &env
   DRIFTGUARD_DATA_VOLUME: driftguard_data_store
   DRIFTGUARD_MODELS_VOLUME: driftguard_model_registry
   DRIFTGUARD_TRAINER_STARTUP_DELAY: ${DRIFTGUARD_TRAINER_STARTUP_DELAY:-0}
+  DRIFTGUARD_ADMIN_KEY: ${DRIFTGUARD_ADMIN_KEY:-}
 
 x-core: &core
   image: driftguard-core:latest

@@ -62,7 +62,7 @@ class DriftMonitor:
     def poll_once(self, block_ms: int | None = 1000) -> list[WindowOutcome]:
         """Consume available stream entries; process every full window."""
         self._buffer.extend(self._read(block_ms))
-        outcomes: list[WindowOutcome] = []
+        outcomes: list[WindowOutcome] = self.processor.check_pending()
         n = self.settings.window_size
         while len(self._buffer) >= n:
             window, self._buffer = self._buffer[:n], self._buffer[n:]
@@ -87,7 +87,7 @@ class DriftMonitor:
         log.info("drift monitor %s consuming feature_stream (window=%d)", self.consumer, self.settings.window_size)
         while self._running:
             try:
-                self.poll_once(block_ms=2000)
+                self.poll_once(block_ms=500)  # short block: parked windows are re-checked each loop
             except Exception as exc:
                 log.warning("monitor loop error (retrying in 2s): %s", exc)
                 time.sleep(2)

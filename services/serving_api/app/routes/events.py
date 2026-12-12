@@ -71,7 +71,7 @@ async def events_stream(
                 last_beat = now
                 yield ": ping\n\n"
             if not items:
-                await asyncio.sleep(0.25)
+                await asyncio.sleep(ctx.settings.sse_poll_seconds)
 
     return StreamingResponse(
         gen(),

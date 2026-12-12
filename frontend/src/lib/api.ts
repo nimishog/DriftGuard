@@ -122,11 +122,41 @@ export class ApiError extends Error {
   }
 }
 
+/** Admin key for protected control endpoints, kept in this browser only. */
+export const ADMIN_KEY_STORAGE = "driftguard-admin-key";
+export const adminKey = {
+  get(): string {
+    try {
+      return localStorage.getItem(ADMIN_KEY_STORAGE) ?? "";
+    } catch {
+      return "";
+    }
+  },
+  set(value: string) {
+    try {
+      if (value) localStorage.setItem(ADMIN_KEY_STORAGE, value);
+      else localStorage.removeItem(ADMIN_KEY_STORAGE);
+    } catch {
+      /* storage unavailable */
+    }
+  },
+};
+
+export const STATUS_POLL_MS = Number(import.meta.env.VITE_STATUS_POLL_MS ?? 2000) || 2000;
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const key = adminKey.get();
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers: {
+      "Content-Type": "application/json",
+      ...(key ? { "X-DriftGuard-Key": key } : {}),
+      ...(init?.headers ?? {}),
+    },
   });
+  if (res.status === 401) {
+    throw new ApiError(401, "Admin key required — set it with the key icon in the header.");
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {

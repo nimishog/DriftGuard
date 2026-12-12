@@ -4,9 +4,10 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 
 from driftguard.schemas import PredictRequest, SimulateRequest
+from services.serving_api.app.auth import require_admin
 from services.serving_api.app.inference import log_record, predict_core
 from services.serving_api.app.routes.predict import record_feedback
 from services.simulator.simulator import resolve_params, run_batch
@@ -43,7 +44,7 @@ def _run(ctx, job_id: str, body: SimulateRequest) -> None:  # type: ignore[no-un
         ctx.bus.publish("STREAM", "simulation_failed", f"Simulation failed: {exc}", {"job_id": job_id})
 
 
-@router.post("/simulate/batch", status_code=202)
+@router.post("/simulate/batch", status_code=202, dependencies=[Depends(require_admin)])
 def simulate(body: SimulateRequest, request: Request, background: BackgroundTasks) -> dict:
     ctx = request.app.state.ctx
     params = resolve_params(body.mode, body.mean_shift, body.var_scale)

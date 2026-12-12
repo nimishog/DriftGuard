@@ -28,7 +28,8 @@ from driftguard.schemas import FEATURE_COLUMNS, ActivePointer, DriftReport, Pipe
 
 log = logging.getLogger("driftguard.pipeline")
 
-Action = Literal["none", "cooldown", "locked", "triggered", "trigger_failed"]
+Action = Literal["none", "cooldown", "locked", "triggered", "trigger_failed", "awaiting_labels"]
+MAX_PENDING = 10
 
 
 @dataclass
@@ -77,6 +78,14 @@ def records_to_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+@dataclass
+class _Pending:
+    report: DriftReport
+    batch_path: str
+    request_ids: list[str]
+    deadline: float
+
+
 class WindowProcessor:
     def __init__(
         self,
@@ -97,6 +106,7 @@ class WindowProcessor:
         self.lock = RetrainLock(redis, ttl=settings.lock_ttl_seconds)
         self.cooldown = Cooldown(redis, settings.cooldown_seconds)
         self.config = DriftConfig.from_settings(settings)
+        self._pending: list[_Pending] = []
 
     # -- helpers ------------------------------------------------------------
     def load_reference(self) -> pd.DataFrame:
@@ -149,7 +159,16 @@ class WindowProcessor:
             "window_id": window_id,
             "features": {f: report.features[f].value for f in report.breached_features},
         })
+        pending = _Pending(report, batch_path, df["request_id"].astype(str).tolist(),
+                           time.monotonic() + self.settings.label_grace_seconds)
+        return self._try_retrain(pending, defer_if_unlabelled=True)
 
+    # -- retrain decision ---------------------------------------------------------
+    def _labelled_count(self, p: _Pending) -> int:
+        return len(streams.fetch_labels(self.redis, p.request_ids))
+
+    def _try_retrain(self, p: _Pending, *, defer_if_unlabelled: bool) -> WindowOutcome:
+        report, batch_path, window_id = p.report, p.batch_path, p.report.window_id
         if self.lock.status()["held"]:
             self.bus.publish("DRIFT", "retrain_skipped", "Retraining already in progress — alert logged, skipped",
                              {"reason": "locked", "window_id": window_id})
@@ -161,6 +180,20 @@ class WindowProcessor:
             self.bus.publish("DRIFT", "retrain_skipped", f"Cooldown active ({remaining:.0f}s left) — skipped",
                              {"reason": "cooldown", "remaining": remaining, "window_id": window_id})
             return WindowOutcome(report, batch_path, "cooldown")
+
+        # Retraining needs ground truth. Without it a trainer is guaranteed to fail, so don't burn
+        # the lock, a container or the cooldown: park the window until delayed labels arrive.
+        labelled = self._labelled_count(p)
+        if labelled < self.settings.min_labels_to_retrain:
+            if defer_if_unlabelled:
+                self._pending.append(p)
+                del self._pending[:-MAX_PENDING]
+                self.bus.publish("DRIFT", "retrain_deferred",
+                                 f"Waiting for ground-truth labels before retraining ({labelled}/"
+                                 f"{self.settings.min_labels_to_retrain} so far, grace "
+                                 f"{self.settings.label_grace_seconds:.0f}s)",
+                                 {"window_id": window_id, "labelled": labelled})
+            return WindowOutcome(report, batch_path, "awaiting_labels")
 
         job_id = uuid.uuid4().hex
         if not self.lock.acquire(job_id):
@@ -194,3 +227,39 @@ class WindowProcessor:
                          f"mem={info.get('mem_limit', 'n/a')}, cpus={(info.get('nano_cpus') or 0) / 1e9:g})",
                          {**info, **job.to_dict()})
         return WindowOutcome(report, batch_path, "triggered", job)
+
+    def check_pending(self) -> list[WindowOutcome]:
+        """Retry parked drift windows whose delayed labels may have arrived; expire stale ones."""
+        if not self._pending:
+            return []
+        now = time.monotonic()
+        alive: list[_Pending] = []
+        for p in self._pending:
+            if p.deadline > now:
+                alive.append(p)
+            else:
+                self.bus.publish("DRIFT", "retrain_skipped",
+                                 f"No ground truth arrived within {self.settings.label_grace_seconds:.0f}s — "
+                                 "drift alert logged, retrain skipped",
+                                 {"reason": "no_labels", "window_id": p.report.window_id})
+        self._pending = alive
+        if not alive:
+            if get_state(self.redis) == PipelineState.DRIFT_DETECTED:
+                set_state(self.redis, PipelineState.HEALTHY)
+            return []
+        for p in alive:
+            if self._labelled_count(p) >= self.settings.min_labels_to_retrain:
+                outcome = self._try_retrain(p, defer_if_unlabelled=False)
+                if outcome.action in ("triggered", "cooldown", "locked"):
+                    # one decision covers every parked window from the same incident
+                    covered = [q.report.window_id for q in self._pending if q is not p]
+                    if covered:
+                        self.bus.publish("DRIFT", "retrain_skipped",
+                                         f"{len(covered)} more drifted window(s) from the same incident covered "
+                                         "by this decision — skipped",
+                                         {"reason": "covered", "window_ids": covered})
+                    self._pending = []
+                else:
+                    self._pending = [q for q in self._pending if q is not p]
+                return [outcome]
+        return []

@@ -54,6 +54,7 @@ An integration test inspects the container while it is running to confirm these 
 | Distributed mutex | `SET retraining_lock <job> NX EX 600`; release is a compare-and-delete Lua script | unit `test_locks.py`, integration `test_burst_of_drift_spawns_exactly_one_trainer` |
 | Cooldown | `driftguard:last_deploy_ts` is set at the end of **every** trainer run, including rejected ones | `test_cooldown*`, `test_drift_during_cooldown_is_skipped` |
 | Baseline refresh | on promotion the trainer writes `reference.parquet` and `references/reference_v{N}.parquet` from the drifted window | integration step 5: the same drift no longer triggers a retrain |
+| Label gate | a drifted window spawns a trainer only once ≥ 50 of its rows have ground truth. Until then it is parked for up to 30 s, using no lock, container or cooldown, and one decision covers every parked window from the same incident | `test_unlabelled_false_alarm_never_blocks_a_real_labelled_drift`, k6 run (141 unlabelled alarms → 0 trainers) |
 | Per-version reference | the monitor compares traffic against the reference **of the live version**, so a rollback restores the old baseline | `test_compares_against_reference_of_active_version` |
 
 ### Self-healing
@@ -70,17 +71,21 @@ An integration test inspects the container while it is running to confirm these 
 - **Training mix.** The historical baseline is capped at **10% of the total sample weight**. With the earlier per-row weight of 0.05, 4,000 old-regime rows out-voted 160 new ones, and recovery reached only 0.74 accuracy. With the cap it reaches 0.94. This was found during integration testing.
 - **Gate margin.** A 40-sample holdout makes F1 noisy (±0.04). A sweep set the margin at ΔF1 ≥ 0.03: needless promotions on clean windows drop from 17% to 4%, while challengers under severe drift are still promoted 100% of the time.
 
-## 4. The read-only registry vs. rollback
+## 4. Security and cost controls
+- **Admin key.** When `DRIFTGUARD_ADMIN_KEY` is set, `/internal/reload`, `/internal/rollback` and `/simulate/batch` require the header `X-DriftGuard-Key`, checked in constant time. Prediction, feedback and the read-only dashboard endpoints stay public. The trainer sends the key on its reload webhook, and the dashboard stores it in the browser's localStorage.
+- **Redis command budget.** Serverless Redis is billed per command, so the two always-on loops are throttled in the cloud images. `/health/status` caches its Redis reads (`DRIFTGUARD_STATUS_CACHE_SECONDS=5`), and each SSE client polls the event stream every `DRIFTGUARD_SSE_POLL_SECONDS=2` instead of every 0.25 s. One open dashboard drops from roughly 25k Redis commands an hour to about 6k.
+- **Retraining needs ground truth.** At high throughput even a ~5% false-alarm rate fires every few seconds. Without labels a trainer is guaranteed to fail, so the monitor parks unlabelled drifted windows and spawns only once delayed labels arrive (see the label gate above). This was found by the first k6 run, where false alarms on unlabelled load traffic spawned doomed trainers whose backoff masked the real incident.
+- **Failed runs don't consume the retrain budget.** A run that cannot train (for example, no ground truth yet) sets only a short backoff (`failure_cooldown_seconds`, 10 s), not the full cooldown. The trainer also waits up to `label_wait_seconds` (5 s) for delayed labels before giving up.
+
+## 5. The read-only registry vs. rollback
 The API mounts the registry `:ro`, so it cannot write `active_model.json` during a rollback. Instead, a rollback flips the **Redis live pointer**, which is the source of truth for what is being served. The next trainer run reconciles the file from the pointer. Cloud mode uses the same pointer, through polling, so local and cloud behave the same way.
 
-## 5. Test pyramid
+## 6. Test pyramid
 | Layer | Count | Runs in |
 |---|---|---|
-| Unit (pure Python, fakeredis, moto) | ~130 | ~10 s |
-| API (FastAPI TestClient, fakeredis, tmp storage) | ~60 | ~10 s |
-| Frontend (Vitest, RTL, MSW) | 34 | ~3 s |
+| Unit (pure Python, fakeredis, moto) | ~135 | ~12 s |
+| API (FastAPI TestClient, fakeredis, tmp storage) | ~80 | ~15 s |
+| Frontend (Vitest, RTL, MSW) | 37 | ~3 s |
 | Integration (real docker-compose stack, real DooD trainer) | 10 | ~2 min |
 | E2E (Playwright in the official image) | 2 + screenshots | ~2 min |
 | Bench contracts | 2 | ~5 s |
-
-The whole suite was written first, as Phase 1 (commit `test: full red test suite`). Every later phase turned one slice of it green.

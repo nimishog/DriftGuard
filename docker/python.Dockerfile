@@ -27,5 +27,7 @@ ENV DRIFTGUARD_MODE=lambda \
     AWS_LWA_INVOKE_MODE=response_stream \
     AWS_LWA_READINESS_CHECK_PATH=/health/status \
     DRIFTGUARD_SSE_MAX_SECONDS=25 \
+    DRIFTGUARD_SSE_POLL_SECONDS=2 \
+    DRIFTGUARD_STATUS_CACHE_SECONDS=5 \
     HOME=/tmp
 CMD ["sh", "-c", "exec uvicorn services.serving_api.app.asgi:app --host 0.0.0.0 --port ${PORT} --no-access-log"]

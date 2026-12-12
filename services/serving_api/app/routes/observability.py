@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
@@ -41,19 +42,34 @@ def health_status(request: Request) -> dict:
         "cooldown_remaining": 0.0,
         "redis": "down",
     }
-    try:
-        r = ctx.redis
-        if not getattr(r, "available", True):
-            return body
-        body["pipeline_state"] = get_state(r).value
-        body["lock"] = RetrainLock(r).status()
-        body["cooldown_remaining"] = round(Cooldown(r, ctx.settings.cooldown_seconds).remaining(), 1)
-        pairs = [tuple(map(int, p.split(","))) for p in r.lrange(keys.FEEDBACK_RECENT, 0, -1)]
-        body["live_metrics"] = rolling_metrics(pairs)  # type: ignore[arg-type]
-        body["redis"] = "up"
-    except Exception:
-        pass
+    body.update(_redis_status(ctx))
     return body
+
+
+def _redis_status(ctx) -> dict:  # type: ignore[no-untyped-def]
+    """Redis-backed status fields, cached for ``status_cache_seconds`` (serverless redis is billed per command)."""
+    ttl = ctx.settings.status_cache_seconds
+    now = time.monotonic()
+    cached = getattr(ctx, "_status_cache", None)
+    if ttl and cached and cached[0] > now:
+        return cached[1]
+    r = ctx.redis
+    out: dict = {"redis": "down"}
+    try:
+        if getattr(r, "available", True):
+            pairs = [tuple(map(int, p.split(","))) for p in r.lrange(keys.FEEDBACK_RECENT, 0, -1)]
+            out = {
+                "pipeline_state": get_state(r).value,
+                "lock": RetrainLock(r).status(),
+                "cooldown_remaining": round(Cooldown(r, ctx.settings.cooldown_seconds).remaining(), 1),
+                "live_metrics": rolling_metrics(pairs),  # type: ignore[arg-type]
+                "redis": "up",
+            }
+    except Exception:
+        out = {"redis": "down"}
+    if ttl:
+        ctx._status_cache = (now + ttl, out)
+    return out
 
 
 @router.get("/metrics/drift")

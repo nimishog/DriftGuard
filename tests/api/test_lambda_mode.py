@@ -94,11 +94,13 @@ def test_local_mode_still_uses_background_tasks(settings, redis, seeded, model_s
 
 
 def test_inline_drift_evaluation_runs_in_request(make_app, redis):
-    app, trig = make_app(inline_eval_every=200)
+    app, trig = make_app(inline_eval_every=200, label_check_seconds=0)
+    df = oracle.generate_mode(200, "severe", seed=3)
     with TestClient(app) as c:
-        for _, row in oracle.generate_mode(200, "severe", seed=3).iterrows():
-            c.post("/predict", json=row_payload(row))
-    assert redis.get(keys.DRIFT_LATEST) is not None
+        rids = [c.post("/predict", json=row_payload(row)).json()["request_id"] for _, row in df.iterrows()]
+        assert redis.get(keys.DRIFT_LATEST) is not None
+        c.post("/feedback", json={"items": [{"request_id": r, "label": int(y)} for r, y in zip(rids, df["label"], strict=True)]})
+        c.post("/predict", json=payload())
     trig.trigger.assert_called_once()
 
 

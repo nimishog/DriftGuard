@@ -25,6 +25,9 @@ The ground-truth label is `label ∈ {0,1}`. It comes from the oracle `f1` (norm
 | GET | `/events/stream?last_id=&limit=` | – | `text/event-stream`. Each message is `id: <stream id>`, `event: pipeline`, `data: <Event JSON>`. |
 | GET | `/metrics` | – | Prometheus text format |
 
+### Authentication
+If `DRIFTGUARD_ADMIN_KEY` is set, `POST /internal/reload`, `POST /internal/rollback` and `POST /simulate/batch` require the header `X-DriftGuard-Key: <key>`. Without it they return `401` with `WWW-Authenticate: DriftGuard-Key`. Every other endpoint is public. When no key is set (the local default), all endpoints are open.
+
 ## Redis
 | Key | Type | Writer → Reader | Notes |
 |---|---|---|---|
@@ -49,7 +52,8 @@ The ground-truth label is `label ∈ {0,1}`. It comes from the oracle `f1` (norm
 |---|---|---|
 | `window_evaluated` | STREAM | Monitor |
 | `drift_detected` | DRIFT | Monitor |
-| `retrain_skipped` | DRIFT | Monitor (cooldown or lock held) |
+| `retrain_deferred` | DRIFT | Monitor (drifted window parked until its labels arrive) |
+| `retrain_skipped` | DRIFT | Monitor (cooldown, lock held, no labels within the grace period, or covered by another window's decision) |
 | `trainer_spawned` / `trainer_spawn_failed` | DOCKER | Monitor |
 | `training_started` | DOCKER | Trainer |
 | `challenger_promoted` / `challenger_rejected` / `training_failed` | GATE | Trainer |

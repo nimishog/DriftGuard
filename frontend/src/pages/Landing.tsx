@@ -159,7 +159,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string; chip: string; t
     icon: Zap,
     title: "Zero-Downtime Hot-Swap",
     body: "The new model is deserialised and warmed up outside any lock; an RLock guards only the reference swap. In-flight requests finish on the old object.",
-    chip: "swap holds the lock for µs",
+    chip: "0 failed requests mid-swap",
     tone: "accent",
   },
   {
@@ -374,8 +374,8 @@ function Benchmarks() {
       value: pct(b.hotswap.failed_rate),
       decimals: 0,
       suffix: "%",
-      label: "failed requests under load",
-      sub: b.hotswap.rps ? `k6 · ${b.hotswap.rps} RPS · ${b.hotswap.total_requests?.toLocaleString()} reqs` : "k6 load test",
+      label: "failed requests across a live hot-swap",
+      sub: b.hotswap.rps ? `k6 · ${b.hotswap.rps} RPS · v1→v2 mid-test · ${b.hotswap.total_requests?.toLocaleString()} reqs` : "k6 load test",
     },
     { value: b.mttr_s, decimals: 1, suffix: " s", label: "MTTR: drift → fixed model live", sub: "detect · spawn · retrain · swap" },
     {

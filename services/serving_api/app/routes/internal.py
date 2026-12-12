@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from driftguard.registry import ModelNotFoundError
 from driftguard.schemas import ReloadRequest, RollbackRequest
+from services.serving_api.app.auth import require_admin
 from services.serving_api.app.hotswap import IncompatibleModelError
 
-router = APIRouter(prefix="/internal")
+router = APIRouter(prefix="/internal", dependencies=[Depends(require_admin)])
 
 
 def _swap(ctx, version: str, source: str, ok_type: str, verb: str) -> dict:  # type: ignore[no-untyped-def]

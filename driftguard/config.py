@@ -65,6 +65,20 @@ class Settings:
     pointer_check_seconds: float = 5.0  # throttle for the per-request live-pointer check
     sse_max_seconds: float = 0.0  # >0 ends SSE streams so a frozen/limited invocation can't hang
 
+    # security: when set, /internal/* and /simulate/batch require header X-DriftGuard-Key
+    admin_key: str = ""
+
+    # redis command budget (serverless redis bills per command)
+    status_cache_seconds: float = 0.0  # cache the redis-backed part of /health/status
+    sse_poll_seconds: float = 0.25  # XREAD interval per connected dashboard
+
+    # trainer robustness
+    failure_cooldown_seconds: float = 10.0  # backoff after a run that could not train (e.g. no labels)
+    label_wait_seconds: float = 5.0  # wait for delayed ground truth before giving up
+    min_labels_to_retrain: int = 50  # labelled rows a drifted window needs before a trainer is spawned
+    label_grace_seconds: float = 30.0  # how long a drifted window waits for its delayed labels
+    label_check_seconds: float = 1.0  # throttle for re-checking parked windows (cloud/lambda inline mode)
+
     # api
     cors_origins: str = "*"
 

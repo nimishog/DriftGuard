@@ -183,3 +183,51 @@ def test_existing_target_version_is_not_overwritten(run, redis, data_storage, mo
     respx.post(RELOAD_URL).mock(return_value=httpx.Response(200))
     path, _ = make_window(data_storage, redis, "severe")
     assert run(path, target="v1").version == "v2"
+
+
+@respx.mock
+def test_waits_for_delayed_labels(settings, redis, data_storage, model_storage, seeded):
+    import threading
+
+    respx.post(RELOAD_URL).mock(return_value=httpx.Response(200))
+    df = oracle.generate_mode(250, "severe", seed=21)
+    df.insert(0, "request_id", [f"late-{i}" for i in range(len(df))])
+    labels = [{"request_id": r, "label": int(y)} for r, y in zip(df.request_id, df.label, strict=True)]
+    df["label"] = np.nan
+    data_storage.write_parquet("batches/late.parquet", df)
+    threading.Timer(0.3, lambda: streams.log_labels(redis, labels)).start()  # ground truth arrives late
+    RetrainLock(redis).acquire("job-late")
+    job = RetrainJob(job_id="job-late", target_version="v2", window_path="batches/late.parquet")
+    result = trainer.run(job, settings=settings.__class__(**{**settings.__dict__, "label_wait_seconds": 3.0}),
+                         redis=redis, data_storage=data_storage, model_storage=model_storage, http=httpx.Client())
+    assert result.status == "promoted"
+
+
+def test_failed_run_uses_short_backoff_not_full_cooldown(run, redis, data_storage, settings):
+    from driftguard.locks import Cooldown
+
+    path, _ = make_window(data_storage, redis, "severe", labels="none")
+    assert run(path).status == "failed"
+    remaining = Cooldown(redis, settings.cooldown_seconds).remaining()
+    assert 0 < remaining <= settings.failure_cooldown_seconds + 1
+
+
+@respx.mock
+def test_completed_run_uses_full_cooldown(run, redis, data_storage, settings):
+    from driftguard.locks import Cooldown
+
+    respx.post(RELOAD_URL).mock(return_value=httpx.Response(200))
+    path, _ = make_window(data_storage, redis, "severe")
+    run(path)
+    assert Cooldown(redis, settings.cooldown_seconds).remaining() > settings.cooldown_seconds - 5
+
+
+@respx.mock
+def test_reload_webhook_sends_admin_key(redis, data_storage, model_storage, seeded, settings):
+    route = respx.post(RELOAD_URL).mock(return_value=httpx.Response(200))
+    path, _ = make_window(data_storage, redis, "severe")
+    RetrainLock(redis).acquire("job-k")
+    secured = settings.__class__(**{**settings.__dict__, "admin_key": "k3y"})
+    trainer.run(RetrainJob(job_id="job-k", target_version="v2", window_path=path), settings=secured, redis=redis,
+                data_storage=data_storage, model_storage=model_storage, http=httpx.Client())
+    assert route.calls.last.request.headers["X-DriftGuard-Key"] == "k3y"

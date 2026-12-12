@@ -38,17 +38,20 @@ def test_build_storages_cloud(monkeypatch):
 def cloud_app(tmp_path, redis, seeded, model_storage, data_storage):
     trig = MagicMock(spec=RetrainTriggerAdapter)
     trig.trigger.return_value = {"dispatched": True}
-    s = Settings(mode="cloud", inline_eval_every=200, data_dir=str(tmp_path / "data"), models_dir=str(tmp_path / "models"))
+    s = Settings(mode="cloud", inline_eval_every=200, label_check_seconds=0, data_dir=str(tmp_path / "data"), models_dir=str(tmp_path / "models"))
     app = create_app(s, redis=redis, model_storage=model_storage, data_storage=data_storage, trigger=trig)
     return app, trig
 
 
 def test_inline_drift_evaluation_triggers_retrain(cloud_app, redis):
     app, trig = cloud_app
+    df = oracle.generate_mode(200, "severe", seed=3)
     with TestClient(app) as c:
-        for _, row in oracle.generate_mode(200, "severe", seed=3).iterrows():
-            c.post("/predict", json=row_payload(row))
-    assert redis.get(keys.DRIFT_LATEST) is not None
+        rids = [c.post("/predict", json=row_payload(row)).json()["request_id"] for _, row in df.iterrows()]
+        assert redis.get(keys.DRIFT_LATEST) is not None
+        trig.trigger.assert_not_called()  # no ground truth yet: parked, nothing spent
+        c.post("/feedback", json={"items": [{"request_id": r, "label": int(y)} for r, y in zip(rids, df["label"], strict=True)]})
+        c.post("/predict", json=payload())  # next request re-checks parked windows
     trig.trigger.assert_called_once()
     assert redis.get(keys.RETRAIN_LOCK) is not None
 

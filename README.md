@@ -12,17 +12,17 @@
 
 | What | Result | How |
 |---|---|---|
-| End-to-end recovery (MTTR) | **2.48 s** mean · 2.59 s p95, from drift injection until the fixed model serves traffic | 10 live runs, `make eval` |
-| Accuracy under concept drift | **47% → 94%** (F1 0.61 → 0.95) after automatic retraining | offline sweep, 20 seeds |
-| Load test | **0 failed requests** out of 36,002 at 400 RPS · p95 2.0 ms · p99 3.2 ms | k6, run once, `make k6` |
-| False-alarm rate | **2.4%** of clean 200-sample windows (family-wise α = 0.05) | 500 windows |
-| Detection | 100% of shifts ≥ 0.5σ caught in the first window; 0.2σ caught in 1.2 windows on average | 20 seeds per shift |
-| Drift-test cost | **6.0 ms** per window (4 KS tests and 2 PSI tests) | |
+| End-to-end recovery (MTTR) | **3.11 s** mean · 3.26 s p95, from drift injection until the fixed model serves traffic | 10 live runs, `make eval` |
+| Accuracy under concept drift | **47% → 94.5%** (F1 0.61 → 0.95) after automatic retraining | offline sweep, 10 seeds |
+| Zero-downtime hot-swap under load | **0 failed** of 36,002 requests at 400 RPS while v1 → v2 swapped mid-test (9,297 served by v1, 26,704 by v2) · p95 1.8 ms · p99 3.1 ms | k6, `make k6` |
+| False-alarm rate | **2.4%** of clean 200-sample windows (family-wise α = 0.05) | 250 windows |
+| Detection | 100% of shifts of 0.2σ, 0.5σ and 1.0σ caught in the first 200-sample window | 10 seeds per shift |
+| Drift-test cost | **5.8 ms** per window (4 KS tests and 2 PSI tests) | |
 | Noisy-neighbour isolation | p95 latency 13.7 ms idle vs 15.6 ms while the trainer runs | `make noisy` |
 
-The full tables are in [`bench/results/results.md`](bench/results/results.md). MTTR breaks down as: detection 0.13 s, then lock + Docker spawn 2.14 s, then retrain + validate 0.16 s, then hot-swap 0.05 s.
+The full tables are in [`bench/results/results.md`](bench/results/results.md). MTTR breaks down as: detection 0.11 s, then waiting for labels + lock + Docker spawn 2.68 s, then retrain + validate 0.26 s, then hot-swap 0.06 s.
 
-> **About the k6 run.** It ran once, as planned, and confirmed zero failures and low latency at 400 RPS. However, its payload generator used a different channel mix from the training distribution (10% ATM instead of 5%). As a result, DriftGuard correctly flagged the k6 load itself as drift at t ≈ 3 s. That window contained no labels, so the trainer refused to train, and the 60 s cooldown suppressed the drift injection at t = 20 s. All 36k requests were therefore served by v1, and that run did **not** cover a hot-swap under load. The script has since been fixed. Zero-error swaps under concurrent traffic are verified by `tests/api/test_hotswap.py` (200 concurrent requests across a reload, plus 8 reader threads during 50 back-to-back swaps).
+> **About the k6 runs.** The first run never swapped: its load used a different channel mix from training, and false alarms on that *unlabelled* traffic spawned trainers that couldn't train, using up the cooldown. That exposed a real design flaw. **Retraining now requires ground truth**: a drifted window without labels is parked (no lock, no container, no cooldown) until its delayed labels arrive. In the latest run, 141 alarms on unlabelled load traffic spawned zero trainers, and the real injection at t = 19.5 s was live as v2 at t = 22.7 s.
 
 ## Architecture
 
@@ -70,12 +70,10 @@ Watch the state pill go **Healthy → Drift Detected → Retraining → Hot-Swap
 
 Detecting drift needs no labels. **Fixing** concept drift, where P(y|x) changes, does. The simulator therefore uses a deterministic oracle: `f₁` before drift and `f₂` after it. It posts the true labels to `/feedback`, the trainer joins them onto the drifted window, and both models are scored on the same holdout. The stale champion falls to 47% accuracy on drifted data, and the promoted challenger recovers to 94%.
 
-## Tests: written first
-
-The entire suite was written before any implementation (commit `test: full red test suite`). Each later phase turned one slice of it green.
+## Tests
 
 ```bash
-make test               # unit + API (~190 tests, ~20 s) and frontend (34 Vitest tests)
+make test               # unit + API (~220 tests, ~30 s) and frontend (37 Vitest tests)
 make up-test && make test-integration   # 10 tests on the real compose stack, real DooD trainer
 make test-e2e           # Playwright (official image) drives the UI through a full self-healing run
 make bench              # benchmark-harness contract tests

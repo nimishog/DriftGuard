@@ -7,12 +7,11 @@ import { RegistryPanel } from "../components/app/RegistryPanel";
 import { SimulatorPanel } from "../components/app/SimulatorPanel";
 import { StatusBanner } from "../components/app/StatusBanner";
 import { LogoMark } from "../components/ui/Logo";
+import { AdminKeyButton } from "../components/ui/AdminKey";
 import { ThemeToggle } from "../components/ui/ThemeToggle";
-import { api, type HealthStatus, type ModelsResponse, type PipelineEvent } from "../lib/api";
+import { api, STATUS_POLL_MS, type HealthStatus, type ModelsResponse, type PipelineEvent } from "../lib/api";
 import { eventsReducer } from "../lib/store";
 import { useSSE } from "../lib/useSSE";
-
-const STATUS_POLL_MS = 2000;
 
 export default function MissionControl() {
   const [status, setStatus] = useState<HealthStatus | null>(null);
@@ -64,6 +63,7 @@ export default function MissionControl() {
             <span className={`chip ${connected ? "border-healthy/40 text-healthy" : "border-line text-muted"}`} title="Server-Sent Events connection">
               <Radio size={12} className={connected ? "animate-pulse" : ""} /> {connected ? "live" : "connecting"}
             </span>
+            <AdminKeyButton />
             <ThemeToggle />
           </div>
         </div>

@@ -35,7 +35,7 @@ def monitor(settings, redis, data_storage, model_storage, seeded, trigger):
     )
 
 
-def feed(redis, df, prefix="r"):
+def feed(redis, df, prefix="r", labels=False):
     ids = []
     for i, (_, row) in enumerate(df.iterrows()):
         rid = f"{prefix}-{i}"
@@ -45,6 +45,8 @@ def feed(redis, df, prefix="r"):
             {"request_id": rid, "features": row_payload(row), "prediction": 0,
              "probability": 0.3, "latency_ms": 1.0, "model_version": "v1", "ts": 1.0},
         )
+    if labels:
+        streams.log_labels(redis, [{"request_id": r, "label": int(y)} for r, y in zip(ids, df["label"], strict=True)])
     return ids
 
 
@@ -100,7 +102,7 @@ def test_clean_traffic_never_triggers(monitor, redis, trigger):
 
 
 def test_drift_acquires_lock_and_spawns_trainer(monitor, redis, trigger):
-    feed(redis, oracle.generate_mode(200, "severe", seed=6))
+    feed(redis, oracle.generate_mode(200, "severe", seed=6), labels=True)
     [outcome] = monitor.poll_once(block_ms=None)
     assert outcome.action == "triggered"
     trigger.trigger.assert_called_once()
@@ -136,7 +138,7 @@ def test_drift_while_another_trainer_runs_is_skipped(monitor, redis, trigger):
 
 def test_trigger_failure_releases_lock(monitor, redis, trigger):
     trigger.trigger.side_effect = RuntimeError("docker daemon unreachable")
-    feed(redis, oracle.generate_mode(200, "severe", seed=6))
+    feed(redis, oracle.generate_mode(200, "severe", seed=6), labels=True)
     [outcome] = monitor.poll_once(block_ms=None)
     assert outcome.action == "trigger_failed"
     assert redis.get(keys.RETRAIN_LOCK) is None
@@ -158,3 +160,64 @@ def test_drift_detected_state_clears_on_clean_window(monitor, redis):
     feed(redis, oracle.generate(200, seed=9))
     monitor.poll_once(block_ms=None)
     assert get_state(redis) == PipelineState.HEALTHY
+
+
+# -- retraining needs ground truth ----------------------------------------------------
+def test_unlabelled_drift_is_parked_without_spending_lock_or_cooldown(monitor, redis, trigger):
+    feed(redis, oracle.generate_mode(200, "severe", seed=30))
+    [outcome] = monitor.poll_once(block_ms=None)
+    assert outcome.action == "awaiting_labels"
+    trigger.trigger.assert_not_called()
+    assert redis.get(keys.RETRAIN_LOCK) is None
+    assert not Cooldown(redis, 60).active()
+    assert events(redis, "retrain_deferred", tag="DRIFT")
+
+
+def test_parked_window_spawns_trainer_once_labels_arrive(monitor, redis, trigger):
+    df = oracle.generate_mode(200, "severe", seed=31)
+    ids = feed(redis, df)
+    assert monitor.poll_once(block_ms=None)[0].action == "awaiting_labels"
+    streams.log_labels(redis, [{"request_id": r, "label": int(y)} for r, y in zip(ids, df["label"], strict=True)])
+    [outcome] = monitor.poll_once(block_ms=None)
+    assert outcome.action == "triggered"
+    assert trigger.trigger.call_args.args[0].window_path == outcome.batch_path
+    assert get_state(redis) == PipelineState.RETRAINING
+
+
+def test_parked_window_expires_when_labels_never_come(settings, redis, data_storage, model_storage, seeded, trigger):
+    s = settings.__class__(**{**settings.__dict__, "label_grace_seconds": 0.2})
+    m = DriftMonitor(s, redis=redis, data_storage=data_storage, model_storage=model_storage, trigger=trigger)
+    feed(redis, oracle.generate_mode(200, "severe", seed=32))
+    m.poll_once(block_ms=None)
+    import time
+    time.sleep(0.3)
+    assert m.poll_once(block_ms=None) == []
+    trigger.trigger.assert_not_called()
+    [skip] = [e for e in events(redis, "retrain_skipped") if e["payload"]["reason"] == "no_labels"]
+    assert skip
+    assert get_state(redis) == PipelineState.HEALTHY
+
+
+def test_unlabelled_false_alarm_never_blocks_a_real_labelled_drift(monitor, redis, trigger):
+    """The k6 failure mode: false alarms on unlabelled traffic must not starve a real incident."""
+    feed(redis, oracle.generate_mode(200, "severe", seed=33), prefix="noise")  # never gets labels
+    monitor.poll_once(block_ms=None)
+    df = oracle.generate_mode(200, "severe", seed=34)
+    ids = feed(redis, df, prefix="real")
+    monitor.poll_once(block_ms=None)
+    streams.log_labels(redis, [{"request_id": r, "label": int(y)} for r, y in zip(ids, df["label"], strict=True)])
+    [outcome] = monitor.poll_once(block_ms=None)
+    assert outcome.action == "triggered"
+    trigger.trigger.assert_called_once()
+
+
+def test_one_incident_spawns_one_trainer(monitor, redis, trigger):
+    frames = [oracle.generate_mode(200, "severe", seed=40 + i) for i in range(4)]
+    all_ids = [feed(redis, f, prefix=f"burst{i}") for i, f in enumerate(frames)]
+    monitor.poll_once(block_ms=None)
+    for ids, f in zip(all_ids, frames, strict=True):
+        streams.log_labels(redis, [{"request_id": r, "label": int(y)} for r, y in zip(ids, f["label"], strict=True)])
+    monitor.poll_once(block_ms=None)
+    monitor.poll_once(block_ms=None)
+    trigger.trigger.assert_called_once()
+    assert [e for e in events(redis, "retrain_skipped") if e["payload"]["reason"] == "covered"]

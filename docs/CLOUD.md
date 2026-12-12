@@ -38,7 +38,7 @@ docker build -f docker/python.Dockerfile --target core -t <region>-docker.pkg.de
 docker push <region>-docker.pkg.dev/<proj>/driftguard/api
 gcloud run deploy driftguard-api --image <region>-docker.pkg.dev/<proj>/driftguard/api \
   --min-instances 0 --max-instances 3 --memory 1Gi --allow-unauthenticated \
-  --set-env-vars DRIFTGUARD_MODE=cloud,DRIFTGUARD_REDIS_URL=rediss://...,DRIFTGUARD_R2_BUCKET=driftguard,... \
+  --set-env-vars DRIFTGUARD_MODE=cloud,DRIFTGUARD_ADMIN_KEY=<long random string>,DRIFTGUARD_STATUS_CACHE_SECONDS=5,DRIFTGUARD_SSE_POLL_SECONDS=2,DRIFTGUARD_REDIS_URL=rediss://...,DRIFTGUARD_R2_BUCKET=driftguard,... \
   --set-env-vars DRIFTGUARD_GITHUB_REPO=<owner>/DriftGuard,DRIFTGUARD_GITHUB_TOKEN=<fine-grained PAT: contents:write>
 
 # 4. Trainer: add the DRIFTGUARD_* secrets listed in .github/workflows/retrain.yml to the repository.
@@ -50,4 +50,17 @@ cd frontend && VITE_API_URL=https://driftguard-api-xxxx.run.app npm run build   
 ## Behavioural differences to know
 - **Inline evaluation is per instance.** Each Cloud Run instance windows its own traffic. The Redis lock and cooldown are global, so several instances still produce at most one retrain.
 - **The swap takes up to `cloud_poll_seconds` (30 s) to propagate.** There is no reload webhook into a scaled-to-zero service. Instead, each instance compares the Redis pointer with the version it is serving.
-- **Lock it down.** `/internal/*` endpoints are unauthenticated in the local demo. On a public URL, put them behind Cloud Run IAM or an API gateway.
+- **Lock it down.** Set `DRIFTGUARD_ADMIN_KEY` (and the matching repository secret for the trainer). `/internal/*` and `/simulate/batch` then require the `X-DriftGuard-Key` header. Also set `DRIFTGUARD_STATUS_CACHE_SECONDS=5` and `DRIFTGUARD_SSE_POLL_SECONDS=2` to stay within Upstash's free tier.
+
+## Redis command budget
+Upstash bills per command, so the cloud images throttle the two always-on loops. One open dashboard costs about:
+
+| Source | Local defaults | Cloud / Lambda image |
+|---|---|---|
+| Status polling (`/health/status`) | ~6 commands / 2 s ≈ 10.8k per hour | cached 5 s (`DRIFTGUARD_STATUS_CACHE_SECONDS`), ≈ 4.3k per hour at most |
+| Live event log (SSE) | 4 XREAD per second ≈ 14.4k per hour | 1 per 2 s (`DRIFTGUARD_SSE_POLL_SECONDS`) ≈ 1.8k per hour |
+| Each prediction | 2 (XADD + SET) | 2, plus about 20 per 200-prediction drift window |
+| One "Severe Drift" click (400 predictions + labels) | ≈ 1.7k | ≈ 1.7k |
+
+To lower polling further, build the frontend with `VITE_STATUS_POLL_MS=10000`. Close dashboards you aren't using: an idle backend with no open tabs issues no Redis commands at all.
+

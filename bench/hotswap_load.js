@@ -16,6 +16,7 @@ const API = __ENV.API_URL || "http://localhost:8000";
 const RPS = Number(__ENV.RPS || 400);
 const DURATION = __ENV.DURATION || "90s";
 const HEADERS = { headers: { "Content-Type": "application/json" } };
+const ADMIN = { headers: { "Content-Type": "application/json", "X-DriftGuard-Key": __ENV.ADMIN_KEY || "" } };
 
 export const options = {
   discardResponseBodies: false,
@@ -85,6 +86,6 @@ export function predict() {
 }
 
 export function injectDrift() {
-  const res = http.post(`${API}/simulate/batch`, JSON.stringify({ mode: "severe", n: 400, seed: 7 }), HEADERS);
+  const res = http.post(`${API}/simulate/batch`, JSON.stringify({ mode: "severe", n: 400, seed: 7 }), ADMIN);
   check(res, { "drift injected (202)": (r) => r.status === 202 });
 }

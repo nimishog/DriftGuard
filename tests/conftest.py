@@ -35,6 +35,7 @@ def settings(tmp_path):
         window_size=200,
         cooldown_seconds=60,
         lock_ttl_seconds=600,
+        label_wait_seconds=0.5,
     )
 
 

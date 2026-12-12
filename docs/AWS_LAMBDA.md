@@ -18,6 +18,18 @@ Lambda **freezes the execution environment as soon as a response is returned**, 
 2. **The live pointer is checked on requests, not by a poller thread.** A background thread would be frozen between invocations. Instead, `/predict` and `/health/status` check the Redis live pointer, throttled by `DRIFTGUARD_POINTER_CHECK_SECONDS` (default 5 s), and hot-swap through the same atomic path as before. A failed check never breaks inference.
 3. **SSE streams are bounded.** Through a Function URL with `RESPONSE_STREAM`, Server-Sent Events work, but an invocation must end. `DRIFTGUARD_SSE_MAX_SECONDS` (25 s in the image) closes each stream. The dashboard's `EventSource` reconnects and resumes from `last_id`, so no events are lost.
 
+## Redis command budget
+Upstash bills per command, so the cloud images throttle the two always-on loops. One open dashboard costs about:
+
+| Source | Local defaults | Cloud / Lambda image |
+|---|---|---|
+| Status polling (`/health/status`) | ~6 commands / 2 s ≈ 10.8k per hour | cached 5 s (`DRIFTGUARD_STATUS_CACHE_SECONDS`), ≈ 4.3k per hour at most |
+| Live event log (SSE) | 4 XREAD per second ≈ 14.4k per hour | 1 per 2 s (`DRIFTGUARD_SSE_POLL_SECONDS`) ≈ 1.8k per hour |
+| Each prediction | 2 (XADD + SET) | 2, plus about 20 per 200-prediction drift window |
+| One "Severe Drift" click (400 predictions + labels) | ≈ 1.7k | ≈ 1.7k |
+
+To lower polling further, build the frontend with `VITE_STATUS_POLL_MS=10000`. Close dashboards you aren't using: an idle backend with no open tabs issues no Redis commands at all.
+
 ## Cost (demo traffic)
 | Item | Free tier / price | Expected |
 |---|---|---|
@@ -61,22 +73,22 @@ aws iam put-role-policy --role-name driftguard-lambda --policy-name s3 --policy-
 aws lambda create-function --function-name driftguard-api --package-type Image \
   --code ImageUri=$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com/$REPO:latest \
   --role arn:aws:iam::$ACCOUNT:role/driftguard-lambda --memory-size 1024 --timeout 30 \
-  --environment "Variables={DRIFTGUARD_S3_BUCKET=$BUCKET,DRIFTGUARD_REDIS_URL=$REDIS_URL,DRIFTGUARD_GITHUB_REPO=<owner>/DriftGuard,DRIFTGUARD_GITHUB_TOKEN=<fine-grained PAT>,DRIFTGUARD_CORS_ORIGINS=https://<your-frontend>}"
+  --environment "Variables={DRIFTGUARD_S3_BUCKET=$BUCKET,DRIFTGUARD_REDIS_URL=$REDIS_URL,DRIFTGUARD_ADMIN_KEY=<long random string>,DRIFTGUARD_GITHUB_REPO=<owner>/DriftGuard,DRIFTGUARD_GITHUB_TOKEN=<fine-grained PAT>,DRIFTGUARD_CORS_ORIGINS=https://<your-frontend>}"
 aws lambda create-function-url-config --function-name driftguard-api --auth-type NONE --invoke-mode RESPONSE_STREAM
 aws lambda add-permission --function-name driftguard-api --statement-id url --action lambda:InvokeFunctionUrl \
   --principal '*' --function-url-auth-type NONE
 
 # 6. Trainer: in the GitHub repo set variable DRIFTGUARD_MODE=lambda and secrets
-#    DRIFTGUARD_REDIS_URL, DRIFTGUARD_S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
+#    DRIFTGUARD_REDIS_URL, DRIFTGUARD_S3_BUCKET, DRIFTGUARD_ADMIN_KEY, DRIFTGUARD_API_URL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
 #    (an IAM user limited to the bucket; or switch the workflow to GitHub OIDC + a role).
 
 # 7. Frontend
-cd frontend && VITE_API_URL=https://<function-url-id>.lambda-url.$AWS_REGION.on.aws npm run build
+cd frontend && VITE_API_URL=https://<function-url-id>.lambda-url.$AWS_REGION.on.aws VITE_STATUS_POLL_MS=5000 npm run build
 aws s3 sync dist/ s3://<frontend-bucket>/   # or deploy dist/ to Cloudflare Pages / Vercel
 ```
 
 Avoid putting the GitHub token in plain environment variables for anything beyond a demo. Store it in **SSM Parameter Store** or **Secrets Manager** instead.
 
 ## Security notes
-- `/internal/reload` and `/internal/rollback` are unauthenticated in the demo. On a public Function URL, use `--auth-type AWS_IAM` for those routes, or front the function with API Gateway and an authorizer.
+- **Always set `DRIFTGUARD_ADMIN_KEY` on a public URL.** It protects `/internal/reload`, `/internal/rollback` and `/simulate/batch` (401 without the `X-DriftGuard-Key` header). Paste the key into the dashboard's key icon to use the simulator and rollback. Prediction and the read-only dashboard stay public.
 - Keep the S3 bucket private. Only the Lambda role and the trainer's IAM identity should be able to access it.

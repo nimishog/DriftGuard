@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from typing import Any
 
 from driftguard.pipeline import WindowProcessor
@@ -19,14 +20,25 @@ class InlineDriftEvaluator:
         self.every = every
         self._buf: list[dict[str, Any]] = []
         self._lock = threading.Lock()
+        self._last_check = float("-inf")
 
     def add(self, record: dict[str, Any]) -> None:
         with self._lock:
             self._buf.append(record)
-            if len(self._buf) < self.every:
-                return
-            window, self._buf = self._buf[: self.every], self._buf[self.every:]
-        self.processor.process(window)
+            window = None
+            if len(self._buf) >= self.every:
+                window, self._buf = self._buf[: self.every], self._buf[self.every:]
+        if window is not None:
+            self.processor.process(window)
+        self.maybe_check_pending()
+
+    def maybe_check_pending(self) -> None:
+        """Parked drift windows wait for delayed labels; re-check them at most once per interval."""
+        now = time.monotonic()
+        if now - self._last_check < self.processor.settings.label_check_seconds:
+            return
+        self._last_check = now
+        self.processor.check_pending()
 
 
 class PointerPoller:
