@@ -159,7 +159,7 @@ const FEATURES: { icon: LucideIcon; title: string; body: string; chip: string; t
     icon: Zap,
     title: "Zero-Downtime Hot-Swap",
     body: "The new model is deserialised and warmed up outside any lock; an RLock guards only the reference swap. In-flight requests finish on the old object.",
-    chip: "0 failed requests mid-swap",
+    chip: "swap holds the lock for µs",
     tone: "accent",
   },
   {
@@ -374,7 +374,7 @@ function Benchmarks() {
       value: pct(b.hotswap.failed_rate),
       decimals: 0,
       suffix: "%",
-      label: "failed requests during hot-swap",
+      label: "failed requests under load",
       sub: b.hotswap.rps ? `k6 · ${b.hotswap.rps} RPS · ${b.hotswap.total_requests?.toLocaleString()} reqs` : "k6 load test",
     },
     { value: b.mttr_s, decimals: 1, suffix: " s", label: "MTTR: drift → fixed model live", sub: "detect · spawn · retrain · swap" },
@@ -387,7 +387,7 @@ function Benchmarks() {
     },
     { value: b.detection.ks_ms, decimals: 1, suffix: " ms", label: "drift tests per window", sub: "6 features · 200 samples" },
     { value: pct(b.detection.fpr), decimals: 1, suffix: "%", label: "false-alarm rate", sub: "on clean traffic" },
-    { value: b.hotswap.p95_ms, decimals: 1, suffix: " ms", label: "p95 latency under load", sub: "during the swap window" },
+    { value: b.hotswap.p95_ms, decimals: 1, suffix: " ms", label: "p95 latency under load", sub: "server round-trip, k6" },
   ];
   return (
     <section id="benchmarks" data-testid="benchmark-strip" className="relative scroll-mt-20 border-y border-line/60 bg-surface/40 py-20">

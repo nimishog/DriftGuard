@@ -1,8 +1,30 @@
 {
-  "generated_at": null,
-  "hotswap": { "failed_rate": null, "rps": null, "total_requests": null, "p95_ms": null, "p99_ms": null, "served_v1": null, "served_v2": null },
-  "mttr_s": null,
-  "recovery": { "acc_pre": null, "acc_drift": null, "acc_post": null, "f1_pre": null, "f1_drift": null, "f1_post": null },
-  "detection": { "fpr": null, "ks_ms": null, "detect_rate_1sigma": null },
-  "noisy_neighbor": { "idle_p95_ms": null, "training_p95_ms": null }
+  "generated_at": "2026-12-11",
+  "hotswap": {
+    "failed_rate": 0,
+    "rps": 400,
+    "total_requests": 36002,
+    "p95_ms": 2.03,
+    "p99_ms": 3.16,
+    "served_v1": 36001,
+    "served_v2": null
+  },
+  "mttr_s": 2.48,
+  "recovery": {
+    "acc_pre": 0.9423,
+    "acc_drift": 0.4704499999999999,
+    "acc_post": 0.9447000000000001,
+    "f1_pre": 0.9369338064790306,
+    "f1_drift": 0.6080003185286071,
+    "f1_post": 0.9498169547254168
+  },
+  "detection": {
+    "fpr": 0.024,
+    "ks_ms": 6.0409695285930605,
+    "detect_rate_1sigma": 1.0
+  },
+  "noisy_neighbor": {
+    "idle_p95_ms": 13.746987450576851,
+    "training_p95_ms": 15.606694300822708
+  }
 }

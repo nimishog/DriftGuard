@@ -53,7 +53,9 @@ const firstV2At = new Gauge("first_v2_seen_ms_since_start");
 const T0 = Date.now();
 let sawV2 = false;
 
-const CHANNELS = ["web", "web", "web", "web", "mobile", "mobile", "mobile", "pos", "pos", "atm"];
+// Must match the oracle's baseline mix (web .40, mobile .35, pos .20, atm .05); otherwise the
+// load itself is (correctly) flagged as covariate drift and consumes the retrain cooldown.
+const CHANNELS = [...Array(8).fill("web"), ...Array(7).fill("mobile"), ...Array(4).fill("pos"), "atm"];
 const gauss = (mu, sd) => mu + sd * Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
 
 function payload() {

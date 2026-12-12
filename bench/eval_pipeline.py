@@ -157,7 +157,7 @@ def live_mttr(api: str, runs: int, seed: int) -> dict[str, Any]:
 
     compose = _compose()
     phases: dict[str, list[float]] = {k: [] for k in ("detection", "spawn", "retrain_validate", "hot_swap", "total")}
-    f1_pre, f1_post_stale, f1_post_new = [], [], []
+    f1_pre, f1_post_new = [], []
     for r in range(runs):
         subprocess.run([*compose, "exec", "-T", "redis", "redis-cli", "FLUSHALL"], cwd=ROOT, check=True, capture_output=True)
         subprocess.run([*compose, "run", "--rm", "init", "python", "-m", "services.bootstrap.seed", "--force"],
@@ -167,17 +167,21 @@ def live_mttr(api: str, runs: int, seed: int) -> dict[str, Any]:
         time.sleep(1.0)
         with httpx.Client(base_url=api, timeout=30) as c:
             test = oracle.generate_mode(300, "severe", seed=seed + 70_000 + r)
-            normal = oracle.generate(300, seed=seed + 80_000 + r)
+            # exactly one clean, *labelled* window so measurement traffic never trips the detector
+            normal = oracle.generate(WINDOW, seed=seed + 80_000 + r)
 
-            def acc_f1(df: pd.DataFrame) -> float:
-                preds = np.array([c.post("/predict", json={**row, "hour": int(row["hour"])}).json()["prediction"]
-                                  for row in df[list(FEATURE_COLUMNS)].to_dict("records")])
+            def acc_f1(df: pd.DataFrame, label: bool = True) -> float:
+                rows = df[list(FEATURE_COLUMNS)].to_dict("records")
+                resps = [c.post("/predict", json={**row, "hour": int(row["hour"])}).json() for row in rows]
+                if label:
+                    c.post("/feedback", json={"items": [{"request_id": x["request_id"], "label": int(y)}
+                                                        for x, y in zip(resps, df["label"], strict=True)]})
+                preds = np.array([x["prediction"] for x in resps])
                 y = df["label"].to_numpy()
                 tp, fp, fn = np.sum((preds == 1) & (y == 1)), np.sum((preds == 1) & (y == 0)), np.sum((preds == 0) & (y == 1))
                 return float(2 * tp / max(1, 2 * tp + fp + fn))
 
             f1_pre.append(acc_f1(normal))
-            f1_post_stale.append(acc_f1(test))
             assert c.post("/simulate/batch", json={"mode": "severe", "n": 400, "seed": seed + r}).status_code == 202
             deadline = time.time() + 180
             evs: dict[str, float] = {}
@@ -196,14 +200,13 @@ def live_mttr(api: str, runs: int, seed: int) -> dict[str, Any]:
             phases["retrain_validate"].append(evs["challenger_promoted"] - evs["training_started"])
             phases["hot_swap"].append(evs["model_reloaded"] - evs["challenger_promoted"])
             phases["total"].append(evs["model_reloaded"] - t0)
-            f1_post_new.append(acc_f1(test.assign(hour=test["hour"].astype(int))))
+            f1_post_new.append(acc_f1(test))
             print(f"run {r + 1}/{runs}: MTTR {phases['total'][-1]:.2f}s", file=sys.stderr)
     return {
         "runs": len(phases["total"]),
         "phases_s": {k: {"mean": float(np.mean(v)), "p50": pct(v, 50), "p95": pct(v, 95)} for k, v in phases.items() if v},
         "live_f1": {
             "champion_pre": float(np.mean(f1_pre)) if f1_pre else None,
-            "champion_post": float(np.mean(f1_post_stale)) if f1_post_stale else None,
             "challenger_post": float(np.mean(f1_post_new)) if f1_post_new else None,
         },
     }

@@ -1,0 +1,92 @@
+{
+  "generated_at": "2026-12-11T23:27:46Z",
+  "config": {
+    "runs": 10,
+    "window": 200,
+    "seed": 2026,
+    "windows_per_run": 25,
+    "live": true
+  },
+  "detection": {
+    "fpr": 0.024,
+    "clean_windows": 250,
+    "alpha_family": 0.05,
+    "ks_threshold_per_feature": 0.0125,
+    "per_shift": [
+      {
+        "shift_sigma": 0.2,
+        "detection_rate": 1.0,
+        "detection_rate_first_window": 1.0,
+        "time_to_detect_windows": 1.0,
+        "time_to_detect_samples": 200.0,
+        "max_windows": 10
+      },
+      {
+        "shift_sigma": 0.5,
+        "detection_rate": 1.0,
+        "detection_rate_first_window": 1.0,
+        "time_to_detect_windows": 1.0,
+        "time_to_detect_samples": 200.0,
+        "max_windows": 10
+      },
+      {
+        "shift_sigma": 1.0,
+        "detection_rate": 1.0,
+        "detection_rate_first_window": 1.0,
+        "time_to_detect_windows": 1.0,
+        "time_to_detect_samples": 200.0,
+        "max_windows": 10
+      }
+    ],
+    "ks_compute_ms": {
+      "mean": 6.0409695285930605,
+      "p95": 7.593146450653876,
+      "n": 280
+    }
+  },
+  "recovery": {
+    "champion_f1_pre": 0.9369338064790306,
+    "champion_acc_pre": 0.9423,
+    "champion_f1_post": 0.6080003185286071,
+    "champion_acc_post": 0.4704499999999999,
+    "challenger_f1_post": 0.9498169547254168,
+    "challenger_acc_post": 0.9447000000000001,
+    "runs": 10,
+    "window_size": 200
+  },
+  "mttr": {
+    "runs": 10,
+    "phases_s": {
+      "detection": {
+        "mean": 0.12898039817810059,
+        "p50": 0.12475526332855225,
+        "p95": 0.1499508142471313
+      },
+      "spawn": {
+        "mean": 2.1362001657485963,
+        "p50": 2.170250415802002,
+        "p95": 2.2407316327095033
+      },
+      "retrain_validate": {
+        "mean": 0.16495881080627442,
+        "p50": 0.16586589813232422,
+        "p95": 0.174990975856781
+      },
+      "hot_swap": {
+        "mean": 0.05276432037353516,
+        "p50": 0.05227541923522949,
+        "p95": 0.0555266261100769
+      },
+      "total": {
+        "mean": 2.4829036951065064,
+        "p50": 2.5159943103790283,
+        "p95": 2.59053692817688
+      }
+    },
+    "live_f1": {
+      "champion_pre": 0.9398064464438487,
+      "challenger_post": 0.9477075843523174
+    }
+  },
+  "elapsed_s": 115.9
+}
