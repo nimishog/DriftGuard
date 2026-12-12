@@ -28,6 +28,9 @@ def test_severe_drift_heals_live(page: Page, base_url):
     expect(page.get_by_test_id("state-pill")).to_have_text(re.compile("Drift Detected|Retraining|Hot-Swapping"), timeout=60_000)
     expect(page.get_by_test_id("model-badge")).to_contain_text("v2", timeout=120_000)
     expect(page.get_by_test_id("state-pill")).to_contain_text("Healthy", timeout=30_000)
+    toggle = page.get_by_test_id("event-log-toggle")
+    if toggle.count():
+        toggle.click()  # long logs collapse to the latest rows
     log = page.get_by_test_id("event-log")
     for tag in ["[DRIFT]", "[DOCKER]", "[GATE]", "[SERVE]"]:
         expect(log).to_contain_text(tag)

@@ -3,6 +3,20 @@ import { Database, RotateCcw, Swords } from "lucide-react";
 import { useState } from "react";
 import { api, type ModelRow, type ModelsResponse } from "../../lib/api";
 import { fmt } from "../../lib/format";
+import { Tip } from "../ui/Tooltip";
+
+const REG_TIPS = {
+  latest: "The most recent training run: the incumbent champion and the retrained challenger were scored on the same holdout taken from the drifted window.",
+  champion: "F1 of the model that was serving when drift hit, measured on the drifted holdout. Low = the old model no longer fits the new data.",
+  challenger: "F1 of the freshly retrained model on the same holdout.",
+  delta: "Challenger minus champion F1. The gate promotes only if ΔF1 ≥ 0.03, so a lucky small win can't replace a good model.",
+  gate: "Gate decision: promoted (challenger now serves traffic), rejected (champion kept) or bootstrap (the initial v1).",
+  champCol: "Champion F1 on the holdout at the time this version was trained (— for the bootstrap model).",
+  scoreCol: "This version's own holdout F1 when it was evaluated.",
+  statusCol: "Active = serving now · Archived = previous version, can be restored · Rejected = failed the gate, never served.",
+  rollback: "Instantly switch serving back to this version using the same zero-downtime swap. Requires the admin key on public deployments.",
+  trigger: "What caused this version: bootstrap, or drift on the listed features.",
+};
 
 const statusClass: Record<ModelRow["status"], string> = {
   Active: "text-healthy border-healthy/40 bg-healthy/10",
@@ -10,11 +24,13 @@ const statusClass: Record<ModelRow["status"], string> = {
   Rejected: "text-danger border-danger/40 bg-danger/10",
 };
 
-function ScoreBar({ label, value, tone }: { label: string; value: number | null; tone: string }) {
+function ScoreBar({ label, value, tone, tip }: { label: string; value: number | null; tone: string; tip: string }) {
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <span className="text-xs text-muted">{label}</span>
+        <span className="text-xs text-muted">
+          <Tip text={tip}>{label}</Tip>
+        </span>
         <span className="font-mono text-2xl font-bold tabular-nums" style={{ color: `rgb(var(--${tone}))` }}>
           {fmt(value)}
         </span>
@@ -60,16 +76,21 @@ export function RegistryPanel({ data, onChanged }: { data: ModelsResponse | null
       <div data-testid="champion-challenger" className="mt-4 rounded-xl border border-line/70 bg-bg/30 p-4">
         <div className="mb-3 flex items-center justify-between text-xs">
           <span className="flex items-center gap-1.5 font-medium text-muted">
-            <Swords size={13} /> Latest run {latest ? <b className="font-mono text-ink">{latest.version}</b> : null}
+            <Swords size={13} />
+            <Tip text={REG_TIPS.latest}>
+              Latest run {latest ? <b className="font-mono text-ink">{latest.version}</b> : null}
+            </Tip>
           </span>
-          {latest && <span className={`chip ${statusClass[latest.status]}`}>{latest.status === "Rejected" ? "Gate: rejected" : latest.champion_score === null ? "Bootstrap" : "Gate: promoted"}</span>}
+          {latest && <Tip text={REG_TIPS.gate} align="right" icon={false}><span className={`chip ${statusClass[latest.status]}`}>{latest.status === "Rejected" ? "Gate: rejected" : latest.champion_score === null ? "Bootstrap" : "Gate: promoted"}</span></Tip>}
         </div>
         {latest ? (
           <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <ScoreBar label="Champion F1 (holdout)" value={latest.champion_score} tone="muted" />
-            <ScoreBar label="Challenger F1 (holdout)" value={latest.challenger_score} tone={latest.status === "Rejected" ? "danger" : "healthy"} />
+            <ScoreBar label="Champion F1 (holdout)" value={latest.champion_score} tone="muted" tip={REG_TIPS.champion} />
+            <ScoreBar label="Challenger F1 (holdout)" value={latest.challenger_score} tone={latest.status === "Rejected" ? "danger" : "healthy"} tip={REG_TIPS.challenger} />
             <div className="text-right font-mono text-sm">
-              <div className="text-[11px] text-muted">ΔF1</div>
+              <div className="text-[11px] text-muted">
+                <Tip text={REG_TIPS.delta} align="right">ΔF1</Tip>
+              </div>
               <div className={delta === null ? "text-muted" : delta > 0 ? "text-healthy" : "text-danger"}>{delta === null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(3)}`}</div>
             </div>
           </div>
@@ -83,10 +104,18 @@ export function RegistryPanel({ data, onChanged }: { data: ModelsResponse | null
           <thead>
             <tr className="border-b border-line/70 text-left text-[11px] uppercase tracking-wider text-muted">
               <th className="py-2 pr-3 font-medium">Version</th>
-              <th className="py-2 pr-3 font-medium">Trigger cause</th>
-              <th className="py-2 pr-3 text-right font-medium">Champ F1</th>
-              <th className="py-2 pr-3 text-right font-medium">Score</th>
-              <th className="py-2 pr-3 font-medium">Status</th>
+              <th className="py-2 pr-3 font-medium">
+                <Tip text={REG_TIPS.trigger}>Trigger cause</Tip>
+              </th>
+              <th className="py-2 pr-3 text-right font-medium">
+                <Tip text={REG_TIPS.champCol} align="right">Champ F1</Tip>
+              </th>
+              <th className="py-2 pr-3 text-right font-medium">
+                <Tip text={REG_TIPS.scoreCol} align="right">Score</Tip>
+              </th>
+              <th className="py-2 pr-3 font-medium">
+                <Tip text={REG_TIPS.statusCol}>Status</Tip>
+              </th>
               <th className="py-2 text-right font-medium" aria-label="Actions" />
             </tr>
           </thead>
@@ -104,6 +133,7 @@ export function RegistryPanel({ data, onChanged }: { data: ModelsResponse | null
                 </td>
                 <td className="py-2.5 text-right">
                   <button
+                    title={REG_TIPS.rollback}
                     data-testid={`rollback-${m.version}`}
                     disabled={m.is_active || m.status === "Rejected" || pending !== null}
                     onClick={() => rollback(m.version)}

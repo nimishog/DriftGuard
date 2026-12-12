@@ -16,18 +16,20 @@ describe("EventLog", () => {
     );
     const rows = screen.getAllByTestId("event-row");
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent("[DRIFT]");
-    expect(rows[1]).toHaveTextContent("[GATE]");
-    expect(rows[0].querySelector("[data-tag]")).toHaveAttribute("data-tag", "DRIFT");
+    expect(rows[0]).toHaveTextContent("[GATE]"); // newest first
+    expect(rows[1]).toHaveTextContent("[DRIFT]");
+    expect(rows[1].querySelector("[data-tag]")).toHaveAttribute("data-tag", "DRIFT");
     expect(rows[0].querySelector("time")).not.toBeNull();
   });
 
-  it("auto-scrolls to the newest entry", () => {
-    const { rerender } = render(<EventLog events={[fx.event()]} />);
+  it("shows the newest entry at the top and keeps it in view", () => {
+    const older = fx.event({ id: "1-0", message: "older" });
+    const { rerender } = render(<EventLog events={[older]} />);
     const log = screen.getByTestId("event-log");
-    Object.defineProperty(log, "scrollHeight", { configurable: true, value: 1234 });
-    rerender(<EventLog events={[fx.event(), fx.event({ message: "newer" })]} />);
-    expect(log.scrollTop).toBe(1234);
+    log.scrollTop = 500; // user had scrolled down
+    rerender(<EventLog events={[older, fx.event({ id: "2-0", message: "newer" })]} />);
+    expect(screen.getAllByTestId("event-row")[0]).toHaveTextContent("newer");
+    expect(log.scrollTop).toBe(0);
   });
 
   it("shows an empty state", () => {

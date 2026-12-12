@@ -85,7 +85,7 @@ The API mounts the registry `:ro`, so it cannot write `active_model.json` during
 |---|---|---|
 | Unit (pure Python, fakeredis, moto) | ~135 | ~12 s |
 | API (FastAPI TestClient, fakeredis, tmp storage) | ~80 | ~15 s |
-| Frontend (Vitest, RTL, MSW) | 37 | ~3 s |
+| Frontend (Vitest, RTL, MSW) | 44 | ~4 s |
 | Integration (real docker-compose stack, real DooD trainer) | 10 | ~2 min |
 | E2E (Playwright in the official image) | 2 + screenshots | ~2 min |
 | Bench contracts | 2 | ~5 s |

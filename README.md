@@ -73,7 +73,7 @@ Detecting drift needs no labels. **Fixing** concept drift, where P(y|x) changes,
 ## Tests
 
 ```bash
-make test               # unit + API (~220 tests, ~30 s) and frontend (37 Vitest tests)
+make test               # unit + API (~220 tests, ~30 s) and frontend (44 Vitest tests)
 make up-test && make test-integration   # 10 tests on the real compose stack, real DooD trainer
 make test-e2e           # Playwright (official image) drives the UI through a full self-healing run
 make bench              # benchmark-harness contract tests
@@ -94,5 +94,7 @@ make bench              # benchmark-harness contract tests
 | ![Features](docs/screenshots/landing-features-dark.png) | ![Architecture](docs/screenshots/landing-architecture-dark.png) |
 | ![Drift charts](docs/screenshots/app-drift-dark.png) | ![Event log](docs/screenshots/app-eventlog-dark.png) |
 | ![Landing (light)](docs/screenshots/landing-hero-light.png) | ![Dashboard (light)](docs/screenshots/app-healed-light.png) |
+
+![Hover explanations on every metric](docs/screenshots/app-tooltip-dark.png)
 
 <p align="center"><img src="docs/screenshots/landing-mobile.png" width="280" alt="Mobile landing page"></p>
