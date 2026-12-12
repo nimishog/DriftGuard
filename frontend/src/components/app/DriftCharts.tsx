@@ -97,9 +97,10 @@ export function DriftCharts({ refreshKey = 0 }: { refreshKey?: number }) {
         </div>
       ) : (
         <div className="mt-4 grid flex-1 gap-4 xl:grid-cols-2">
-          <div data-testid="drift-histogram" className="min-h-[240px] rounded-xl border border-line/60 bg-bg/30 p-3">
+          <div data-testid="drift-histogram" className="flex min-h-[280px] flex-col rounded-xl border border-line/60 bg-bg/30 p-3">
             <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted">Baseline vs live distribution</div>
-            <ResponsiveContainer width="100%" height={220}>
+            <div className="min-h-[230px] flex-1">
+            <ResponsiveContainer width="100%" height="100%">
               <BarChart data={hist} barGap={-6} barCategoryGap="12%">
                 <CartesianGrid vertical={false} stroke="rgb(var(--line))" strokeDasharray="3 5" />
                 <XAxis dataKey="bin" {...axis} interval="preserveStartEnd" minTickGap={18} />
@@ -110,12 +111,14 @@ export function DriftCharts({ refreshKey = 0 }: { refreshKey?: number }) {
                 <Bar dataKey="live" fill="rgb(var(--drift))" fillOpacity={0.7} radius={[4, 4, 0, 0]} isAnimationActive />
               </BarChart>
             </ResponsiveContainer>
+            </div>
           </div>
-          <div data-testid="drift-trend" className="min-h-[240px] rounded-xl border border-line/60 bg-bg/30 p-3">
+          <div data-testid="drift-trend" className="flex min-h-[280px] flex-col rounded-xl border border-line/60 bg-bg/30 p-3">
             <div className="mb-1 text-[11px] font-medium uppercase tracking-wider text-muted">
               Rolling {isKs ? "KS p-value (log)" : "PSI"} per window
             </div>
-            <ResponsiveContainer width="100%" height={220}>
+            <div className="min-h-[230px] flex-1">
+            <ResponsiveContainer width="100%" height="100%">
               <LineChart data={trend}>
                 <CartesianGrid vertical={false} stroke="rgb(var(--line))" strokeDasharray="3 5" />
                 <XAxis dataKey="t" {...axis} minTickGap={24} />
@@ -156,6 +159,7 @@ export function DriftCharts({ refreshKey = 0 }: { refreshKey?: number }) {
                 />
               </LineChart>
             </ResponsiveContainer>
+            </div>
           </div>
         </div>
       )}

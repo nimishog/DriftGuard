@@ -33,15 +33,14 @@ export function StatusBanner({ status }: { status: HealthStatus | null }) {
       <div className="pointer-events-none absolute -left-20 -top-24 h-56 w-56 rounded-full bg-accent/10 blur-3xl" />
       <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center">
         <div className="flex items-center gap-4">
-          <div className="relative">
-            <AnimatePresence mode="popLayout">
+          <div className="relative" data-testid="model-badge" aria-live="polite">
+            <AnimatePresence mode="wait">
               <motion.div
                 key={status.model_version ?? "none"}
                 initial={{ scale: 0.6, opacity: 0, rotate: -8 }}
                 animate={{ scale: 1, opacity: 1, rotate: 0 }}
                 exit={{ scale: 1.3, opacity: 0 }}
                 transition={{ type: "spring", stiffness: 260, damping: 18 }}
-                data-testid="model-badge"
                 className="grid h-16 w-16 place-items-center rounded-2xl border border-accent/50 bg-accent/10 font-mono text-2xl font-bold text-accent"
                 style={{ boxShadow: "0 0 40px -8px rgb(var(--accent) / var(--glow))" }}
               >

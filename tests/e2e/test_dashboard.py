@@ -24,7 +24,8 @@ def test_severe_drift_heals_live(page: Page, base_url):
     page.goto(base_url + "/app")
     expect(page.get_by_test_id("model-badge")).to_contain_text("v1", timeout=15_000)
     page.get_by_test_id("btn-severe").click()
-    expect(page.get_by_test_id("state-pill")).to_contain_text("Retraining", timeout=60_000)
+    # the pipeline heals in ~3 s, so any non-Healthy state proves the transition was observed
+    expect(page.get_by_test_id("state-pill")).to_have_text(re.compile("Drift Detected|Retraining|Hot-Swapping"), timeout=60_000)
     expect(page.get_by_test_id("model-badge")).to_contain_text("v2", timeout=120_000)
     expect(page.get_by_test_id("state-pill")).to_contain_text("Healthy", timeout=30_000)
     log = page.get_by_test_id("event-log")
