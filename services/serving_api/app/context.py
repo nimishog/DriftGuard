@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -38,6 +39,22 @@ class AppContext:
     latency: LatencyTracker = field(default_factory=LatencyTracker)
     reload_lock: threading.Lock = field(default_factory=threading.Lock)
     inline: Any = None
+    sync_telemetry: bool = False  # lambda: write telemetry before responding
+    pointer_sync: Any = None  # lambda: callable checked (throttled) on each request
+    _last_pointer_check: float = field(default=float("-inf"), init=False)
+
+    def maybe_sync_pointer(self) -> None:
+        """Adopt a moved live pointer at most once every ``pointer_check_seconds``; never raises."""
+        if self.pointer_sync is None:
+            return
+        now = time.monotonic()
+        if now - self._last_pointer_check < self.settings.pointer_check_seconds:
+            return
+        self._last_pointer_check = now
+        try:
+            self.pointer_sync()
+        except Exception as exc:
+            log.warning("pointer check skipped: %s", exc)
 
     def __post_init__(self) -> None:
         self.registry = ModelRegistry(self.model_storage)

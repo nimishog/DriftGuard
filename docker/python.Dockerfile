@@ -17,3 +17,15 @@ CMD ["sh", "-c", "exec uvicorn services.serving_api.app.asgi:app --host 0.0.0.0 
 # Ephemeral trainer: same code, runs once and exits (spawned by the monitor via docker.sock)
 FROM core AS trainer
 CMD ["python", "-m", "services.trainer.train"]
+
+# AWS Lambda: same app, run unchanged under the AWS Lambda Web Adapter (response streaming
+# keeps SSE working through a Function URL). Deploy guide: docs/AWS_LAMBDA.md
+FROM core AS lambda
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.8.4 /lambda-adapter /opt/extensions/lambda-adapter
+ENV DRIFTGUARD_MODE=lambda \
+    PORT=8000 \
+    AWS_LWA_INVOKE_MODE=response_stream \
+    AWS_LWA_READINESS_CHECK_PATH=/health/status \
+    DRIFTGUARD_SSE_MAX_SECONDS=25 \
+    HOME=/tmp
+CMD ["sh", "-c", "exec uvicorn services.serving_api.app.asgi:app --host 0.0.0.0 --port ${PORT} --no-access-log"]

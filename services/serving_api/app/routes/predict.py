@@ -12,11 +12,15 @@ router = APIRouter()
 @router.post("/predict", response_model=PredictResponse)
 def predict(req: PredictRequest, request: Request, background: BackgroundTasks) -> PredictResponse:
     ctx = request.app.state.ctx
+    ctx.maybe_sync_pointer()
     try:
         resp, record = predict_core(ctx, req)
     except ModelUnavailableError as exc:
         raise HTTPException(503, str(exc)) from exc
-    background.add_task(log_record, ctx, record)
+    if ctx.sync_telemetry:
+        log_record(ctx, record)  # Lambda may freeze before a BackgroundTask runs
+    else:
+        background.add_task(log_record, ctx, record)
     return resp
 
 

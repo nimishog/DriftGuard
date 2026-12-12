@@ -18,7 +18,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      DRIFTGUARD_MODE: cloud
+      # "cloud" = R2 storage (Cloud Run stack); set repo variable DRIFTGUARD_MODE=lambda for S3 (AWS stack)
+      DRIFTGUARD_MODE: ${{ vars.DRIFTGUARD_MODE || 'cloud' }}
+      DRIFTGUARD_S3_BUCKET: ${{ secrets.DRIFTGUARD_S3_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION }}
       DRIFTGUARD_REDIS_URL: ${{ secrets.DRIFTGUARD_REDIS_URL }}
       DRIFTGUARD_API_URL: ${{ secrets.DRIFTGUARD_API_URL }}
       DRIFTGUARD_R2_BUCKET: ${{ secrets.DRIFTGUARD_R2_BUCKET }}

@@ -59,7 +59,7 @@ def create_app(
                             f"Pointer sync: {res.previous_version} → {res.version}",
                             {"version": res.version, "previous_version": res.previous_version})
 
-    if settings.mode == "cloud":
+    if settings.mode in ("cloud", "lambda"):
         if ctx.trigger is None:
             from driftguard.adapters.trigger import build_trigger
 
@@ -69,6 +69,10 @@ def create_app(
                             model_storage=model_storage, trigger=ctx.trigger, bus=ctx.bus),
             every=settings.inline_eval_every,
         )
+    if settings.mode == "lambda":
+        # Lambda freezes the sandbox after each response: no background work, no poller thread
+        ctx.sync_telemetry = True
+        ctx.pointer_sync = sync_pointer
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

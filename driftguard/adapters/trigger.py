@@ -123,6 +123,6 @@ class GitHubDispatchTrigger(RetrainTriggerAdapter):
 
 
 def build_trigger(settings: Settings) -> RetrainTriggerAdapter:
-    if settings.mode == "cloud":
+    if settings.mode in ("cloud", "lambda"):
         return GitHubDispatchTrigger(settings)
     return DockerTrigger(settings)

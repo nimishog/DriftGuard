@@ -12,7 +12,7 @@ from typing import Any
 
 @dataclass(frozen=True)
 class Settings:
-    # deployment mode: "local" (docker-compose) or "cloud" (serverless adapters)
+    # deployment mode: "local" (docker-compose), "cloud" (Cloud Run) or "lambda" (AWS Lambda)
     mode: str = "local"
 
     # infrastructure
@@ -59,6 +59,11 @@ class Settings:
     r2_secret_access_key: str = ""
     cloud_poll_seconds: int = 30
     inline_eval_every: int = 200
+
+    # aws lambda mode
+    s3_bucket: str = ""
+    pointer_check_seconds: float = 5.0  # throttle for the per-request live-pointer check
+    sse_max_seconds: float = 0.0  # >0 ends SSE streams so a frozen/limited invocation can't hang
 
     # api
     cors_origins: str = "*"

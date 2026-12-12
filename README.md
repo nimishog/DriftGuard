@@ -1,6 +1,6 @@
 # DriftGuard
 
-**Models that heal themselves.** DriftGuard is an event-driven, dual-plane continuous-training system. A millisecond **hot serving path** stays completely separate from an **asynchronous control plane**. The control plane detects statistical drift, retrains in a sandboxed container, gates the challenger against the champion, and hot-swaps it in with zero downtime. The whole stack runs locally with one `docker compose up`, and the same code deploys to a near-$0 scale-to-zero cloud stack.
+**Models that heal themselves.** DriftGuard is an event-driven, dual-plane continuous-training system. A millisecond **hot serving path** stays completely separate from an **asynchronous control plane**. The control plane detects statistical drift, retrains in a sandboxed container, gates the challenger against the champion, and hot-swaps it in with zero downtime. The whole stack runs locally with one `docker compose up`, and the same code deploys to a near-$0 scale-to-zero cloud stack on Google Cloud Run or AWS Lambda.
 
 ![Landing page](docs/screenshots/landing-hero-dark.png)
 
@@ -55,6 +55,7 @@ Further reading:
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): design patterns, failure modes and statistics
 - [`docs/CONTRACTS.md`](docs/CONTRACTS.md): endpoints, Redis keys and storage layout
 - [`docs/CLOUD.md`](docs/CLOUD.md): Cloud Run, Upstash, R2 and GitHub Actions
+- [`docs/AWS_LAMBDA.md`](docs/AWS_LAMBDA.md): AWS Lambda (Function URL with streaming), S3, Upstash and GitHub Actions
 
 ## Quickstart
 

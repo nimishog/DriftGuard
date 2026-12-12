@@ -31,6 +31,8 @@ async def events_stream(
         nonlocal cursor
         sent = 0
         idle_since = time.monotonic()
+        started = idle_since
+        max_s = ctx.settings.sse_max_seconds
         last_beat = time.monotonic()
         yield "retry: 2000\n\n"
         try:
@@ -59,6 +61,8 @@ async def events_stream(
                 if limit and sent >= limit:
                     return
             now = time.monotonic()
+            if max_s and now - started >= max_s:
+                return  # EventSource reconnects and resumes from Last-Event-ID / last_id
             if items:
                 idle_since = now
             elif timeout and now - idle_since >= timeout:

@@ -157,6 +157,15 @@ class R2Storage(StorageAdapter):
 
 def build_storages(settings: Any) -> tuple[StorageAdapter, StorageAdapter]:
     """Return (data_storage, model_storage) for the configured mode."""
+    if settings.mode == "lambda":
+        import boto3
+
+        # IAM role credentials from the Lambda environment; plain AWS S3 endpoint
+        client = boto3.client("s3")
+        return (
+            R2Storage(settings.s3_bucket, prefix="data/", client=client),
+            R2Storage(settings.s3_bucket, prefix="models/", client=client),
+        )
     if settings.mode == "cloud":
         kwargs: dict[str, Any] = {}
         if settings.r2_endpoint_url:

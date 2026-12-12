@@ -28,6 +28,7 @@ def _validation_score(ctx, version: str | None) -> float | None:  # type: ignore
 @router.get("/health/status")
 def health_status(request: Request) -> dict:
     ctx = request.app.state.ctx
+    ctx.maybe_sync_pointer()  # lambda: the dashboard polls this, so it also picks up promotions
     version = ctx.hotswap.version
     body = {
         "status": "ok" if version else "degraded",

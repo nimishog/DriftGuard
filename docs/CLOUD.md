@@ -1,5 +1,7 @@
 # Near-$0 cloud deployment
 
+This guide covers Google Cloud Run. For AWS, see [AWS_LAMBDA.md](AWS_LAMBDA.md) (`DRIFTGUARD_MODE=lambda`).
+
 DriftGuard uses the same code in both deployment modes. Two adapters, `StorageAdapter` and `RetrainTriggerAdapter`, plus the Redis URL are the only things that change between them. Setting `DRIFTGUARD_MODE=cloud` switches all three.
 
 | Layer | Local (`docker compose`) | Cloud (`DRIFTGUARD_MODE=cloud`) |
