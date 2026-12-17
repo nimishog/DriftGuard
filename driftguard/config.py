@@ -79,6 +79,9 @@ class Settings:
     label_grace_seconds: float = 30.0  # how long a drifted window waits for its delayed labels
     label_check_seconds: float = 1.0  # throttle for re-checking parked windows (cloud/lambda inline mode)
 
+    # simulator: largest batch POST /simulate/batch accepts (Lambda image lowers it)
+    max_simulate_n: int = 20_000
+
     # api
     cors_origins: str = "*"
 

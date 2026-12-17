@@ -82,12 +82,24 @@ aws lambda add-permission --function-name driftguard-api --statement-id url --ac
 #    DRIFTGUARD_REDIS_URL, DRIFTGUARD_S3_BUCKET, DRIFTGUARD_ADMIN_KEY, DRIFTGUARD_API_URL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
 #    (an IAM user limited to the bucket; or switch the workflow to GitHub OIDC + a role).
 
-# 7. Frontend
-cd frontend && VITE_API_URL=https://<function-url-id>.lambda-url.$AWS_REGION.on.aws VITE_STATUS_POLL_MS=5000 npm run build
-aws s3 sync dist/ s3://<frontend-bucket>/   # or deploy dist/ to Cloudflare Pages / Vercel
+# 7. Frontend: see "Frontend on Vercel" below
 ```
 
 Avoid putting the GitHub token in plain environment variables for anything beyond a demo. Store it in **SSM Parameter Store** or **Secrets Manager** instead.
+
+## Frontend on Vercel
+`frontend/vercel.json` configures the Vite build and rewrites every route to `index.html`, so refreshing or deep-linking `/app` works.
+
+1. In Vercel, use **Add New → Project** and import the GitHub repository.
+2. Set **Root Directory** to `frontend`. Vercel detects the Vite framework, `npm run build` and the `dist` output.
+3. Under **Environment Variables** (Production), set:
+   - `VITE_API_URL`: the Lambda Function URL, with no trailing slash
+   - `VITE_STATUS_POLL_MS`: `5000`
+   - `VITE_GITHUB_URL`: your repository URL (optional)
+4. Deploy, then add the resulting `https://<project>.vercel.app` to the Lambda's `DRIFTGUARD_CORS_ORIGINS`. Separate several origins with commas.
+5. Open `/app`, click the key icon, and paste `DRIFTGUARD_ADMIN_KEY`.
+
+Or deploy from the CLI: `cd frontend && npx vercel --prod`.
 
 ## Security notes
 - **Always set `DRIFTGUARD_ADMIN_KEY` on a public URL.** It protects `/internal/reload`, `/internal/rollback` and `/simulate/batch` (401 without the `X-DriftGuard-Key` header). Paste the key into the dashboard's key icon to use the simulator and rollback. Prediction and the read-only dashboard stay public.

@@ -149,3 +149,48 @@ def test_sse_stream_is_bounded(make_app, redis):
         r = c.get("/events/stream")  # no limit / timeout: only sse_max_seconds ends it
         assert time.monotonic() - t < 5
     assert r.status_code == 200 and "w0" in r.text
+
+
+# -- simulator on Lambda --------------------------------------------------------
+def test_simulation_completes_before_the_response(make_app, redis, monkeypatch):
+    added = []
+    real_add = BackgroundTasks.add_task
+    monkeypatch.setattr(BackgroundTasks, "add_task", lambda self, fn, *a, **k: (added.append(fn), real_add(self, fn, *a, **k)))
+    app, _ = make_app()
+    with TestClient(app) as c:
+        assert c.post("/simulate/batch", json={"mode": "severe", "n": 60, "seed": 1}).status_code == 202
+    assert added == []  # nothing left for a frozen Lambda to (not) run
+    assert redis.xlen(keys.FEATURE_STREAM) == 60 and redis.xlen(keys.LABEL_STREAM) == 60
+
+
+def test_simulation_redis_writes_are_pipelined(make_app, redis):
+    app, _ = make_app()
+    from unittest.mock import patch
+
+    with TestClient(app) as c, patch.object(redis, "xadd", wraps=redis.xadd) as direct:
+        c.post("/simulate/batch", json={"mode": "normal", "n": 50, "seed": 2})
+    assert direct.call_count <= 3  # only pipeline-event XADDs; per-sample writes go through one pipeline
+
+
+def test_severe_simulation_retrains_end_to_end_on_lambda(make_app, redis):
+    app, trig = make_app(inline_eval_every=200, label_check_seconds=0)
+    with TestClient(app) as c:
+        c.post("/simulate/batch", json={"mode": "severe", "n": 400, "seed": 3})
+    trig.trigger.assert_called_once()  # windowed, labelled and dispatched inside one request
+
+
+def test_simulation_batch_size_is_capped(make_app):
+    app, _ = make_app(max_simulate_n=1000)
+    with TestClient(app) as c:
+        r = c.post("/simulate/batch", json={"mode": "normal", "n": 5000})
+    assert r.status_code == 400 and "1000" in r.json()["detail"]
+
+
+def test_vercel_config_serves_spa_routes():
+    import json
+    from pathlib import Path
+
+    cfg = json.loads((Path(__file__).resolve().parents[2] / "frontend" / "vercel.json").read_text())
+    [rewrite] = cfg["rewrites"]
+    assert rewrite["destination"] == "/index.html"  # /app survives a refresh / deep link
+    assert cfg["outputDirectory"] == "dist"

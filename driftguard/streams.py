@@ -20,16 +20,36 @@ def log_prediction(redis: Any, record: dict[str, Any], *, maxlen: int = 10_000, 
     return entry_id
 
 
+def log_predictions(redis: Any, records: list[dict[str, Any]], *, maxlen: int = 10_000, ttl: int = 86_400) -> int:
+    """Batch form of log_prediction: one pipelined round trip for the whole batch.
+
+    Serverless Redis sits ~10-30 ms away; 400 predictions x 2 sequential commands would
+    take seconds, the pipeline takes one round trip.
+    """
+    if not records:
+        return 0
+    pipe = redis.pipeline(transaction=False)
+    for record in records:
+        pipe.xadd(keys.FEATURE_STREAM, {"data": json.dumps(record)}, maxlen=maxlen, approximate=True)
+        pipe.set(keys.pred_key(record["request_id"]), int(record["prediction"]), ex=ttl)
+    pipe.execute()
+    return len(records)
+
+
 def log_labels(redis: Any, items: list[dict[str, Any]], *, ttl: int = 86_400, maxlen: int = 10_000) -> int:
-    """XADD labels to label_stream and SET per-request label keys. Returns count."""
+    """XADD labels to label_stream and SET per-request label keys (one pipelined round trip)."""
+    if not items:
+        return 0
     now = time.time()
+    pipe = redis.pipeline(transaction=False)
     for it in items:
         rid, lbl = str(it["request_id"]), int(it["label"])
-        redis.xadd(
+        pipe.xadd(
             keys.LABEL_STREAM, {"data": json.dumps({"request_id": rid, "label": lbl, "ts": now})},
             maxlen=maxlen, approximate=True,
         )
-        redis.set(keys.label_key(rid), lbl, ex=ttl)
+        pipe.set(keys.label_key(rid), lbl, ex=ttl)
+    pipe.execute()
     return len(items)
 
 

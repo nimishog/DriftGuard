@@ -29,5 +29,6 @@ ENV DRIFTGUARD_MODE=lambda \
     DRIFTGUARD_SSE_MAX_SECONDS=25 \
     DRIFTGUARD_SSE_POLL_SECONDS=2 \
     DRIFTGUARD_STATUS_CACHE_SECONDS=5 \
+    DRIFTGUARD_MAX_SIMULATE_N=1000 \
     HOME=/tmp
 CMD ["sh", "-c", "exec uvicorn services.serving_api.app.asgi:app --host 0.0.0.0 --port ${PORT} --no-access-log"]

@@ -4,11 +4,12 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 
+from driftguard import streams
 from driftguard.schemas import PredictRequest, SimulateRequest
 from services.serving_api.app.auth import require_admin
-from services.serving_api.app.inference import log_record, predict_core
+from services.serving_api.app.inference import predict_core
 from services.serving_api.app.routes.predict import record_feedback
 from services.simulator.simulator import resolve_params, run_batch
 
@@ -17,24 +18,48 @@ log = logging.getLogger("driftguard.api")
 
 
 class InProcessClient:
-    """Simulator client that calls the hot path directly (same code path as POST /predict)."""
+    """Simulator client that calls the hot path directly (same inference code as POST /predict).
+
+    Telemetry is buffered and written in one pipelined Redis round trip before the labels are
+    sent, instead of 2 commands per prediction.
+    """
 
     def __init__(self, ctx) -> None:  # type: ignore[no-untyped-def]
         self.ctx = ctx
+        self.pending: list[dict[str, Any]] = []
 
     def predict(self, payload: dict[str, Any]) -> dict[str, Any]:
         resp, record = predict_core(self.ctx, PredictRequest.model_validate(payload))
-        log_record(self.ctx, record)
+        self.pending.append(record)
         return resp.model_dump()
 
+    def flush(self) -> None:
+        records, self.pending = self.pending, []
+        try:
+            streams.log_predictions(self.ctx.redis, records, maxlen=self.ctx.settings.stream_maxlen,
+                                    ttl=self.ctx.settings.label_ttl_seconds)
+        except Exception as exc:
+            log.warning("simulation telemetry skipped, redis unavailable: %s", exc)
+        if self.ctx.inline is not None:
+            for record in records:
+                try:
+                    self.ctx.inline.add(record)
+                except Exception as exc:
+                    log.warning("inline drift evaluation failed: %s", exc)
+
     def feedback(self, items: list[dict[str, Any]]) -> Any:
+        self.flush()  # predictions must be logged before their labels can be matched
         return record_feedback(self.ctx, items)
 
 
 def _run(ctx, job_id: str, body: SimulateRequest) -> None:  # type: ignore[no-untyped-def]
+    client = InProcessClient(ctx)
     try:
-        res = run_batch(InProcessClient(ctx), mode=body.mode, n=body.n,
+        res = run_batch(client, mode=body.mode, n=body.n,
                         mean_shift=body.mean_shift, var_scale=body.var_scale, seed=body.seed)
+        client.flush()
+        if ctx.inline is not None:
+            ctx.inline.maybe_check_pending()  # labels just arrived: let parked drift windows retrain
         acc = f"{res.accuracy:.1%}" if res.accuracy is not None else "n/a"
         ctx.bus.publish("STREAM", "simulation_finished",
                         f"Streamed {res.sent} {body.mode} samples — live accuracy on batch {acc}",
@@ -47,6 +72,8 @@ def _run(ctx, job_id: str, body: SimulateRequest) -> None:  # type: ignore[no-un
 @router.post("/simulate/batch", status_code=202, dependencies=[Depends(require_admin)])
 def simulate(body: SimulateRequest, request: Request, background: BackgroundTasks) -> dict:
     ctx = request.app.state.ctx
+    if body.n > ctx.settings.max_simulate_n:
+        raise HTTPException(400, f"n={body.n} exceeds the limit of {ctx.settings.max_simulate_n} for this deployment")
     params = resolve_params(body.mode, body.mean_shift, body.var_scale)
     job_id = uuid.uuid4().hex[:12]
     concept = " + concept drift f₂" if params["regime"] == "f2" else ""
@@ -54,5 +81,8 @@ def simulate(body: SimulateRequest, request: Request, background: BackgroundTask
                     f"Injecting {body.n} {body.mode} samples (μ{params['mean_shift']:+.1f}σ, "
                     f"σ×{params['var_scale']:.1f}{concept})",
                     {"job_id": job_id, "mode": body.mode, "n": body.n, **params})
-    background.add_task(_run, ctx, job_id, body)
+    if ctx.sync_telemetry:
+        _run(ctx, job_id, body)  # Lambda freezes after the response: finish the batch first
+    else:
+        background.add_task(_run, ctx, job_id, body)
     return {"job_id": job_id, "mode": body.mode, "n": body.n, **params}
