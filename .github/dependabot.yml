@@ -1,22 +1,48 @@
 # Weekly dependency updates. Dependabot PRs run the full CI test gate; nothing deploys until a
 # PR is merged into main, and then only if every test passes.
+#
+# Minor and patch updates are grouped into one PR per ecosystem (non-breaking by semver).
+# Major npm/Python upgrades are ignored here: they are framework migrations (e.g. React 19,
+# Tailwind 4, Vite 8) to plan and do deliberately, not weekly chores that would keep a grouped
+# PR permanently red. GitHub Actions and Docker majors still arrive as individual PRs.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
     schedule: { interval: weekly }
     groups:
-      python: { patterns: ["*"] }
+      python-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: npm
     directory: /frontend
     schedule: { interval: weekly }
     groups:
-      frontend: { patterns: ["*"] }
+      frontend-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
     groups:
-      actions: { patterns: ["*"] }
+      actions-minor-patch:
+        update-types: [minor, patch]
+
   - package-ecosystem: docker
     directory: /docker
     schedule: { interval: weekly }
+    ignore:
+      # base image Python must match pyproject's requires-python (<3.13) and the CI test runtime
+      - dependency-name: python
+        versions: [">=3.13"]
+      # stay on Node LTS lines; move between them deliberately
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+      # tied to the playwright==1.49.1 pin in docker/e2e.Dockerfile (browsers must match the library)
+      - dependency-name: playwright/python
