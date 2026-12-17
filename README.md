@@ -83,6 +83,8 @@ make test-e2e           # Playwright (official image) drives the UI through a fu
 make bench              # benchmark-harness contract tests
 ```
 
+**CI/CD.** Every push runs ruff, mypy, the unit, API and frontend tests, a production build, the Docker integration suite and a Playwright browser E2E. On `main`, a green run deploys the backend to AWS Lambda and the frontend to Vercel, smoke-tests both, and **automatically rolls back** whichever side fails its smoke test. A manual *rollback drill* proves that path on demand ([details](docs/AWS_LAMBDA.md#continuous-deployment-test-gated-with-auto-rollback)).
+
 ## Engineering highlights
 - **Zero-downtime hot-swap.** The new model is loaded and warmed up outside the lock. The swap itself replaces one immutable `(model, version, scorer)` object under an `RLock`.
 - **Compiled hot path.** The sklearn pipeline is compiled to a numpy scorer, giving about 1 ms p50 server latency at 400 RPS.
