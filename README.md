@@ -100,7 +100,7 @@ Detecting drift needs no labels. **Fixing** concept drift, where P(y|x) changes,
 ## Tests
 
 ```bash
-make test               # unit + API (229 tests, ~30 s) and frontend (49 Vitest tests)
+make test               # unit + API (229 tests, ~30 s) and frontend (52 Vitest tests)
 make up-test && make test-integration   # 10 tests on the real compose stack, real DooD trainer
 make test-e2e           # Playwright (official image) drives the UI through a full self-healing run
 make bench              # benchmark-harness contract tests
@@ -113,7 +113,7 @@ make bench              # benchmark-harness contract tests
 - **Compiled hot path.** The sklearn pipeline is compiled to a numpy scorer, giving about 1 ms p50 server latency at 400 RPS.
 - **Three loop breakers.** A Redis `NX EX` mutex, a post-run cooldown, and a baseline refresh with a per-version reference, so a rollback restores the right baseline too.
 - **Self-healing.** The lock TTL frees the pipeline after a trainer crash. Stream entries are acked only after their window is processed. A Redis circuit breaker keeps inference alive. API restarts resolve the newest live pointer.
-- **Calibrated statistics.** A Bonferroni-corrected KS test (19% → ~3% false-alarm rate). The gate margin and training mix were tuned by simulation sweeps (see `docs/ARCHITECTURE.md` §3).
+- **Calibrated statistics.** A Bonferroni-corrected KS test (false alarms 19% → 4.0% measured over 2,500 clean windows). The gate margin and training mix were tuned by simulation sweeps (see `docs/ARCHITECTURE.md` §3).
 - **Dual-mode adapters.** `StorageAdapter` (local volumes or R2) and `RetrainTriggerAdapter` (Docker or GitHub Actions) mean the same code runs locally and on Cloud Run with scale-to-zero.
 
 ## Screenshots

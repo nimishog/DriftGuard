@@ -70,7 +70,7 @@ k6:
 	k6 run --summary-export bench/results/k6_summary.json bench/hotswap_load.js | tee bench/results/k6_output.txt
 
 eval:
-	$(PY) python bench/eval_pipeline.py --runs 10 --live --out bench/results
+	$(PY) python bench/eval_pipeline.py --live --live-runs 10 --out bench/results  # 100-seed stats + 10 live runs
 
 capacity:  ## throughput steps on one worker (run against `make up`)
 	k6 run --summary-export bench/results/capacity_summary.json bench/capacity.js | tee bench/results/capacity_output.txt
