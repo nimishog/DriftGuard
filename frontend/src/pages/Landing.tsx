@@ -63,7 +63,9 @@ function Nav() {
         <div className="flex items-center gap-2">
           <a
             href={GITHUB_URL}
-            aria-label="Source code"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Source code (opens in a new tab)"
             className="hidden h-9 w-9 place-items-center rounded-lg border border-line bg-surface/60 text-muted hover:text-ink sm:grid"
           >
             <Github size={16} />
@@ -141,8 +143,9 @@ function Hero() {
             <Link to="/app" data-testid="cta-launch" className="btn-primary px-5 py-3 text-[15px]">
               Mission Control <ArrowRight size={17} />
             </Link>
-            <a href={GITHUB_URL} className="btn-ghost px-5 py-3 text-[15px]">
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="btn-ghost px-5 py-3 text-[15px]">
               <Github size={17} /> GitHub <ArrowUpRight size={14} />
+              <span className="sr-only"> (opens in a new tab)</span>
             </a>
           </Reveal>
           <Reveal delay={0.85} className="fine">
