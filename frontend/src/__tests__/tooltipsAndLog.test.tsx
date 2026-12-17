@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { DriftCharts } from "../components/app/DriftCharts";
@@ -73,7 +73,8 @@ describe("event log dropdown", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
 
     await user.click(toggle);
-    expect(screen.getAllByTestId("event-row")).toHaveLength(COMPACT_ROWS);
+    // hidden rows animate out (AnimatePresence) before leaving the DOM
+    await waitFor(() => expect(screen.getAllByTestId("event-row")).toHaveLength(COMPACT_ROWS));
   });
 
   it("has no toggle when the log is short", () => {
