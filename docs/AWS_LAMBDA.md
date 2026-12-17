@@ -59,7 +59,7 @@ deploy/aws.sh destroy  # remove everything
 
 The trainer authenticates to AWS with **GitHub OIDC**, not stored access keys. The script trusts the subject prefix your repository actually uses, read from `repos/<owner>/<repo>/actions/oidc/customization/sub`. That includes GitHub's *immutable subject* format, `repo:<owner>@<id>/<repo>@<id>:…`, which the classic `repo:<owner>/<repo>:*` pattern does not match.
 
-Measured on the first real deploy (ap-south-1): a 400-sample severe batch completes in ~1.8 s inside one invocation; drift detection and trainer dispatch take ~1 s; the GitHub Actions trainer runs in ~30 s plus runner queueing; the hot-swap takes ~50 ms. Cold start is ~11 s at 1024 MB.
+Measured on the live deployment (ap-south-1, 5 recovery runs, `make bench-cloud`): a 400-sample severe batch completes inside one invocation; detection plus trainer dispatch takes 1.2 s; the GitHub Actions runner boots and trains in 35.4 s; the hot-swap takes 1.4 s. End-to-end recovery is **37.9 s** on average. A cold start takes 5.1 s at 1024 MB, and a warm prediction is ~51 ms round trip from a client in India (0.09 ms of server-side inference).
 
 ## Continuous deployment (test-gated, with auto-rollback)
 `.github/workflows/ci.yml` runs on every push and pull request:

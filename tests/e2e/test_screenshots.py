@@ -3,6 +3,7 @@
 Expects the stack to be up; drives a severe-drift run so every panel is populated.
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -44,6 +45,23 @@ def _full_page_shot(page, path, charts: bool = False) -> None:
         page.wait_for_timeout(800)
     page.screenshot(path=path)
     page.set_viewport_size(original)
+
+
+def _wait_until_ready_to_retrain(timeout: float = 90) -> None:
+    """A clean batch can (~4% of windows) raise a false alarm whose challenger the gate rejects,
+    which starts the 60 s cooldown. Wait for no cooldown and no lock before injecting drift."""
+    import json
+    import time
+    import urllib.request
+
+    api = os.environ.get("DRIFTGUARD_API", "http://localhost:8000")
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        s = json.loads(urllib.request.urlopen(f"{api}/health/status", timeout=5).read())
+        if s["cooldown_remaining"] == 0 and not s["lock"]["held"]:
+            return
+        time.sleep(1)
+    raise AssertionError("pipeline still cooling down")
 
 
 def new_page(browser: Browser, theme: str, mobile: bool = False):
@@ -92,6 +110,7 @@ def test_app_screenshots(browser: Browser, base_url, populated):
     page.wait_for_timeout(4000)
     _full_page_shot(page, OUT / "app-idle-dark.png")
 
+    _wait_until_ready_to_retrain()
     page.get_by_test_id("btn-severe").click()
     # the pipeline heals in ~3 s, so any non-Healthy state proves the transition was observed
     expect(page.get_by_test_id("state-pill")).to_have_text(re.compile("Drift Detected|Retraining|Hot-Swapping"), timeout=60_000)

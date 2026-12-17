@@ -440,16 +440,39 @@ function pct(v: number | null | undefined) {
 }
 
 type N = number | null;
+type CI = [number, number] | null | undefined;
+export interface StrategyRow {
+  strategy: string;
+  accuracy: number;
+  ci95: [number, number];
+  retrains: number;
+  promotions: number;
+}
+export interface StrategySet {
+  dataset: string;
+  windows: number;
+  seeds?: number | null;
+  rows: StrategyRow[];
+}
 interface BenchData {
   hotswap: { failed_rate: N; rps: N; total_requests: N; p95_ms: N; p99_ms: N; served_v1: N; served_v2: N };
   mttr_s: N;
-  recovery: { acc_pre: N; acc_drift: N; acc_post: N; f1_pre: N; f1_drift: N; f1_post: N };
-  detection: { fpr: N; ks_ms: N; detect_rate_1sigma: N };
+  recovery: { acc_pre: N; acc_drift: N; acc_post: N; f1_pre: N; f1_drift: N; f1_post: N; acc_post_ci95?: CI; seeds?: N };
+  detection: { fpr: N; fpr_ci95?: CI; seeds?: N; windows?: N; ks_ms: N; detect_rate_1sigma: N };
   noisy_neighbor: { idle_p95_ms: N; training_p95_ms: N };
+  strategies?: { synthetic?: StrategySet; elec2?: StrategySet };
+  cloud?: { runs: N; recovery_s: N; runner_s: N; cold_start_s: N; warm_client_p50_ms: N; warm_server_p50_ms: N };
+  capacity?: { max_rps: N; criterion: string; throughput_ceiling_rps?: N };
 }
+
+const ciText = (ci: CI, scale = 100, digits = 0) =>
+  ci ? `95% CI ${(ci[0] * scale).toFixed(digits)}–${(ci[1] * scale).toFixed(digits)}` : null;
 
 function Benchmarks() {
   const b = bench as unknown as BenchData;
+  const elec2 = b.strategies?.elec2;
+  const dgElec = elec2?.rows.find((r) => r.strategy === "driftguard");
+  const everyElec = elec2?.rows.find((r) => r.strategy === "every-window");
   const stats: Stat[] = [
     {
       value: pct(b.hotswap.failed_rate),
@@ -457,15 +480,31 @@ function Benchmarks() {
       suffix: "%",
       label: "failed requests across a live hot-swap",
       sub: b.hotswap.rps
-        ? `k6 · ${b.hotswap.rps} RPS · v1→v2 mid-test · ${b.hotswap.total_requests?.toLocaleString()} reqs`
+        ? `k6 · ${b.hotswap.rps} RPS · v1→v2 mid-test · p99 ${b.hotswap.p99_ms} ms`
         : "k6 load test",
+    },
+    {
+      value: b.capacity?.max_rps ?? null,
+      decimals: 0,
+      suffix: " RPS",
+      label: "max throughput, one worker",
+      sub: b.capacity?.throughput_ceiling_rps
+        ? `p99 < 10 ms · 0 errors · ~${Math.round(b.capacity.throughput_ceiling_rps)} RPS ceiling`
+        : "0 errors · p99 < 10 ms · k6 step test",
     },
     {
       value: b.mttr_s,
       decimals: 1,
       suffix: " s",
-      label: "MTTR: drift → fixed model live",
-      sub: "detect · spawn · retrain · swap",
+      label: "MTTR on Docker (local)",
+      sub: "drift → retrain → hot-swap",
+    },
+    {
+      value: b.cloud?.recovery_s ?? null,
+      decimals: 0,
+      suffix: " s",
+      label: "MTTR on AWS (serverless)",
+      sub: b.cloud?.runs ? `Lambda + GitHub Actions trainer · ${b.cloud.runs} runs` : "Lambda + GitHub Actions trainer",
     },
     {
       value: pct(b.recovery.acc_post),
@@ -474,23 +513,32 @@ function Benchmarks() {
       label: "accuracy after auto-retrain",
       sub:
         b.recovery.acc_drift !== null
-          ? `down to ${(b.recovery.acc_drift * 100).toFixed(0)}% under concept drift`
+          ? `from ${(b.recovery.acc_drift * 100).toFixed(0)}% under concept drift · ${ciText(b.recovery.acc_post_ci95, 100, 1) ?? ""}`
           : "under concept drift",
+    },
+    {
+      value: dgElec ? dgElec.accuracy * 100 : null,
+      decimals: 1,
+      suffix: "%",
+      label: "real-data accuracy (ELEC2)",
+      sub:
+        dgElec && everyElec
+          ? `≈ retrain-every-window (${(everyElec.accuracy * 100).toFixed(1)}%) with ${Math.round((100 * dgElec.retrains) / everyElec.retrains)}% of the training`
+          : "electricity-price stream",
+    },
+    {
+      value: pct(b.detection.fpr),
+      decimals: 1,
+      suffix: "%",
+      label: "false-alarm rate",
+      sub: `${ciText(b.detection.fpr_ci95, 100, 1) ?? "on clean traffic"}${b.detection.windows ? ` · ${b.detection.windows.toLocaleString()} windows` : ""}`,
     },
     {
       value: b.detection.ks_ms,
       decimals: 1,
       suffix: " ms",
       label: "drift tests per window",
-      sub: "6 features · 200 samples",
-    },
-    { value: pct(b.detection.fpr), decimals: 1, suffix: "%", label: "false-alarm rate", sub: "on clean traffic" },
-    {
-      value: b.hotswap.p95_ms,
-      decimals: 1,
-      suffix: " ms",
-      label: "p95 latency under load",
-      sub: "server round-trip, k6",
+      sub: "4 KS + 2 PSI · 200 samples",
     },
   ];
   return (
@@ -512,7 +560,7 @@ function Benchmarks() {
             <code className="rounded bg-bg/70 px-1.5 py-0.5 font-mono text-xs">make eval</code> on a laptop CPU.
           </p>
         </Reveal>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {stats.map((s, i) => (
             <Reveal key={s.label} delay={i * 0.06}>
               <div data-testid="benchmark-stat" className="panel h-full p-5 sm:p-6">
@@ -525,8 +573,102 @@ function Benchmarks() {
             </Reveal>
           ))}
         </div>
+        {b.strategies && (b.strategies.elec2 || b.strategies.synthetic) && (
+          <StrategyComparison sets={b.strategies} />
+        )}
       </div>
     </section>
+  );
+}
+
+/* ------------------------------------------------------ strategy comparison */
+const STRATEGY_LABELS: Record<string, string> = {
+  persistence: "Persistence (repeat last label)",
+  static: "Static model, never retrained",
+  "scheduled-10": "Scheduled, every 10 windows",
+  "every-window": "Retrain every window",
+  driftguard: "DriftGuard",
+  "driftguard-cd4": "DriftGuard, longer cooldown",
+};
+
+export function StrategyComparison({ sets }: { sets: { synthetic?: StrategySet; elec2?: StrategySet } }) {
+  const tabs = (["elec2", "synthetic"] as const).filter((k) => sets[k]);
+  const [tab, setTab] = useState<(typeof tabs)[number]>(tabs[0]);
+  const set = sets[tab]!;
+  const lo = Math.max(0, Math.floor(Math.min(...set.rows.map((r) => r.ci95[0])) * 20) / 20 - 0.05);
+  const span = 1 - lo;
+  const x = (v: number) => `${((v - lo) / span) * 100}%`;
+  return (
+    <Reveal className="mt-12 border-t border-line/60 pt-10" data-testid="strategy-comparison">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h3 className="text-xl font-semibold tracking-tight">Retraining strategies, same stream</h3>
+          <p className="mt-1 max-w-2xl text-sm text-muted">
+            Each strategy predicts a window, then sees its labels and may retrain. Accuracy is averaged over all
+            windows; bars show the 95% confidence interval.
+          </p>
+        </div>
+        <div className="flex rounded-lg border border-line p-1 text-sm" role="tablist">
+          {tabs.map((k) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={tab === k}
+              data-testid={`strategy-tab-${k}`}
+              onClick={() => setTab(k)}
+              className={`rounded-md px-3 py-1.5 transition ${tab === k ? "bg-accent/15 text-ink" : "text-muted hover:text-ink"}`}
+            >
+              {k === "elec2" ? "ELEC2 · real data" : "Synthetic regime shift"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <table className="mt-6 w-full text-sm" data-testid="strategy-table">
+        <thead>
+          <tr className="text-left text-xs text-muted">
+            <th className="pb-2 font-medium">Strategy</th>
+            <th className="pb-2 font-medium">Accuracy</th>
+            <th className="w-1/2 pb-2 font-medium" aria-hidden />
+            <th className="pb-2 text-right font-medium">Training runs</th>
+          </tr>
+        </thead>
+        <tbody>
+          {set.rows.map((r) => {
+            const dg = r.strategy.startsWith("driftguard");
+            return (
+              <tr key={r.strategy} data-testid="strategy-row" className={`border-t border-line/50 ${dg ? "text-ink" : "text-muted"}`}>
+                <td className={`py-2.5 pr-3 ${dg ? "font-semibold" : ""}`}>{STRATEGY_LABELS[r.strategy] ?? r.strategy}</td>
+                <td className="py-2.5 pr-3 font-mono tabular-nums">{(r.accuracy * 100).toFixed(1)}%</td>
+                <td className="py-2.5 pr-3">
+                  <div className="relative h-2 rounded-full bg-line/40">
+                    <div
+                      className={`absolute inset-y-0 left-0 rounded-full ${dg ? "bg-accent" : "bg-muted/50"}`}
+                      style={{ width: x(r.accuracy) }}
+                    />
+                    <div
+                      className="absolute -inset-y-1 border-x border-ink/60"
+                      style={{ left: x(r.ci95[0]), width: `calc(${x(r.ci95[1])} - ${x(r.ci95[0])})` }}
+                      title={`95% CI ${(r.ci95[0] * 100).toFixed(1)}–${(r.ci95[1] * 100).toFixed(1)}%`}
+                    />
+                  </div>
+                </td>
+                <td className="py-2.5 text-right font-mono tabular-nums">
+                  {r.strategy === "persistence" || r.strategy === "static" ? "—" : Math.round(r.retrains)}
+                  {dg && r.promotions < r.retrains ? (
+                    <span className="ml-1 text-xs text-muted">({Math.round(r.promotions)} promoted)</span>
+                  ) : null}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-4 text-xs text-muted">
+        {tab === "elec2"
+          ? `${set.windows} chronological windows of real NSW electricity prices (OpenML 151). Persistence exploits label autocorrelation, which feature-based models don't use; it is shown for honesty.`
+          : `${set.seeds ?? ""} random seeds × ${set.windows} windows: normal → severe concept drift → moderate → normal.`}
+      </p>
+    </Reveal>
   );
 }
 

@@ -12,19 +12,42 @@
 |---|---|
 | ![Mission Control](docs/screenshots/app-healed-dark.png) | ![Registry](docs/screenshots/app-registry-dark.png) |
 
-## Results (measured on a laptop CPU)
+## Results
 
+All numbers are measured and reproducible from this repository. Statistics come with 95% confidence intervals.
+
+### Does drift-triggered retraining pay off?
+The same labelled stream is replayed window by window (predict, then learn the labels) under each strategy. DriftGuard's arm runs its **real** policy code: KS/PSI drift tests, cooldown, champion-challenger gate and baseline refresh.
+
+| Strategy | **ELEC2** (real electricity prices, 216 windows) | Training runs | **Synthetic** regime shifts (20 seeds) | Training runs |
+|---|---|---|---|---|
+| Static model, never retrained | 67.3% [64.7, 69.7] | 0 | 76.3% [76.2, 76.5] | 0 |
+| Scheduled, every 10 windows | 75.1% [70.9, 78.6] | 21 | 82.1% [82.0, 82.2] | 6 |
+| Retrain every window | 77.3% [74.7, 79.3] | 216 | 92.3% [92.2, 92.4] | 65 |
+| **DriftGuard** | **77.0% [74.4, 79.2]** | **108** (94 promoted) | **91.7% [91.5, 91.8]** | **6.9** (3.1 promoted) |
+| *Persistence (repeat last label)* | *85.3% [84.5, 86.2]* | — | — | — |
+
+DriftGuard matches retrain-every-window accuracy with **50% of the training on real data and ~11% on the synthetic stream**, and the gate rejects challengers that would not have helped. On ELEC2, a naive *persistence* baseline beats every feature-based model because that dataset's labels are strongly autocorrelated. It is shown for honesty: the comparison above is about *when to retrain*, not about the best ELEC2 classifier.
+
+### System performance
 | What | Result | How |
 |---|---|---|
-| End-to-end recovery (MTTR) | **3.11 s** mean · 3.26 s p95, from drift injection until the fixed model serves traffic | 10 live runs, `make eval` |
-| Accuracy under concept drift | **47% → 94.5%** (F1 0.61 → 0.95) after automatic retraining | offline sweep, 10 seeds |
-| Zero-downtime hot-swap under load | **0 failed** of 36,002 requests at 400 RPS while v1 → v2 swapped mid-test (9,297 served by v1, 26,704 by v2) · p95 1.8 ms · p99 3.1 ms | k6, `make k6` |
-| False-alarm rate | **2.4%** of clean 200-sample windows (family-wise α = 0.05) | 250 windows |
-| Detection | 100% of shifts of 0.2σ, 0.5σ and 1.0σ caught in the first 200-sample window | 10 seeds per shift |
-| Drift-test cost | **5.8 ms** per window (4 KS tests and 2 PSI tests) | |
+| Zero-downtime hot-swap under load | **0 failed** of 36,002 requests at 400 RPS while v1 → v2 swapped mid-test (9,297 served by v1, 26,704 by v2) · p95 1.8 ms · p99 3.1 ms | `make k6` |
+| Throughput, one Uvicorn worker | **500 RPS** with p99 2.3 ms and 0 errors at every step up to it; ~800 RPS ceiling, where latency degrades but nothing fails | `make capacity` |
+| Recovery time (MTTR), local Docker | **2.15 s** mean · 2.57 s p95: drift detection 0.07 s → lock + Docker spawn 1.83 s → retrain + gate 0.16 s → hot-swap 0.08 s | 10 runs, `make eval` |
+| Recovery time (MTTR), AWS serverless | **37.9 s** mean: detection + dispatch 1.2 s → GitHub Actions runner boot + training 35.4 s → hot-swap 1.4 s | 5 runs, `make bench-cloud` |
+| Lambda cold start / warm request | **5.1 s** cold · 51 ms warm round trip from the client (0.09 ms server-side inference) | `make bench-cloud` |
 | Noisy-neighbour isolation | p95 latency 13.7 ms idle vs 15.6 ms while the trainer runs | `make noisy` |
 
-The full tables are in [`bench/results/results.md`](bench/results/results.md). MTTR breaks down as: detection 0.11 s, then waiting for labels + lock + Docker spawn 2.68 s, then retrain + validate 0.26 s, then hot-swap 0.06 s.
+### Detection and model quality
+| What | Result | How |
+|---|---|---|
+| Accuracy under concept drift | **47.1% → 93.9%** [93.7, 94.1] after automatic retraining (F1 0.61 → 0.95) | 100 seeds |
+| False-alarm rate | **4.0%** [3.3, 4.8] of clean 200-sample windows (family-wise α = 0.05, Bonferroni-corrected KS) | 2,500 windows, 100 seeds |
+| Detection | 100% of 0.2σ, 0.5σ and 1σ shifts detected; first-window detection 82% [73, 88] at 0.2σ and 100% at 0.5σ+ | 100 seeds per shift |
+| Drift-test cost | **5.7 ms** per window (4 KS + 2 PSI tests) | |
+
+Full tables: [`bench/results/results.md`](bench/results/results.md).
 
 > **About the k6 runs.** The first run never swapped: its load used a different channel mix from training, and false alarms on that *unlabelled* traffic spawned trainers that couldn't train, using up the cooldown. That exposed a real design flaw. **Retraining now requires ground truth**: a drifted window without labels is parked (no lock, no container, no cooldown) until its delayed labels arrive. In the latest run, 141 alarms on unlabelled load traffic spawned zero trainers, and the real injection at t = 19.5 s was live as v2 at t = 22.7 s.
 

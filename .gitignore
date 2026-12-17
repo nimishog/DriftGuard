@@ -16,3 +16,4 @@ test-results/
 
 # deployment secrets (never commit)
 deploy/.env.deploy
+bench/data/

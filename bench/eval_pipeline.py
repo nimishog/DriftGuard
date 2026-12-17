@@ -37,6 +37,7 @@ sys.path.insert(0, str(ROOT))
 
 from sklearn.model_selection import train_test_split  # noqa: E402
 
+from bench.strategies import compare_elec2, compare_synthetic, mean_ci, wilson  # noqa: E402
 from driftguard import oracle  # noqa: E402
 from driftguard.drift import DriftConfig, evaluate_window  # noqa: E402
 from driftguard.modeling import score_model, train_model  # noqa: E402
@@ -75,8 +76,13 @@ def detection_sweep(runs: int, windows_per_run: int, max_windows: int, seed: int
             per_shift[s]["detected"].append(ttd is not None)
             if ttd is not None:
                 per_shift[s]["ttd"].append(ttd)
+    def first(v: dict) -> int:
+        return sum(1 for t in v["ttd"] if t == 1)
+
     return {
         "fpr": clean_breaches / clean_total,
+        "fpr_ci95": list(wilson(clean_breaches, clean_total)[1:]),
+        "runs": runs,
         "clean_windows": clean_total,
         "alpha_family": cfg.ks_pvalue_threshold,
         "ks_threshold_per_feature": cfg.ks_feature_threshold,
@@ -84,6 +90,8 @@ def detection_sweep(runs: int, windows_per_run: int, max_windows: int, seed: int
             {
                 "shift_sigma": s,
                 "detection_rate": float(np.mean(v["detected"])),
+                "detection_rate_ci95": list(wilson(sum(v["detected"]), len(v["detected"]))[1:]),
+                "first_window_ci95": list(wilson(first(v), len(v["detected"]))[1:]),
                 "detection_rate_first_window": float(np.mean([t == 1 for t in v["ttd"]] + [False] * (len(v["detected"]) - len(v["ttd"])))),
                 "time_to_detect_windows": float(np.mean(v["ttd"])) if v["ttd"] else None,
                 "time_to_detect_samples": float(np.mean(v["ttd"]) * WINDOW) if v["ttd"] else None,
@@ -113,7 +121,15 @@ def recovery(runs: int, seed: int) -> dict[str, Any]:
     def avg(rows: list[dict[str, float]], k: str) -> float:
         return float(np.mean([x[k] for x in rows]))
 
+    def ci(rows: list[dict[str, float]], k: str) -> list[float]:
+        return list(mean_ci([x[k] for x in rows])[1:])
+
     return {
+        "ci95": {
+            "champion_acc_pre": ci(pre, "accuracy"), "champion_acc_post": ci(post_ch, "accuracy"),
+            "challenger_acc_post": ci(post_cl, "accuracy"), "champion_f1_post": ci(post_ch, "f1"),
+            "challenger_f1_post": ci(post_cl, "f1"),
+        },
         "champion_f1_pre": avg(pre, "f1"),
         "champion_acc_pre": avg(pre, "accuracy"),
         "champion_f1_post": avg(post_ch, "f1"),
@@ -223,27 +239,30 @@ def to_markdown(res: dict[str, Any]) -> str:
         "",
         "| Metric | Value |",
         "|---|---|",
-        f"| False Positive Rate (clean windows) | {d['fpr'] * 100:.1f}% of {d['clean_windows']} windows |",
+        f"| False Positive Rate (clean windows) | {d['fpr'] * 100:.1f}% (95% CI {_pct(d.get('fpr_ci95'))}) of {d['clean_windows']} windows, {d.get('runs', '?')} seeds |",
         f"| Drift tests per window (6 features) | {d['ks_compute_ms']['mean']:.1f} ms mean · {d['ks_compute_ms']['p95']:.1f} ms p95 |",
         "",
-        "| Shift (σ) | Detected | In 1st window | Time-to-detect (windows) | Time-to-detect (samples) |",
+        "| Shift (σ) | Detected (95% CI) | In 1st window (95% CI) | Time-to-detect (windows) | Time-to-detect (samples) |",
         "|---|---|---|---|---|",
     ]
     for p in d["per_shift"]:
         ttd_w = "—" if p["time_to_detect_windows"] is None else f"{p['time_to_detect_windows']:.2f}"
         ttd_s = "—" if p["time_to_detect_samples"] is None else f"{p['time_to_detect_samples']:.0f}"
-        lines.append(f"| {p['shift_sigma']} | {p['detection_rate'] * 100:.0f}% | "
-                     f"{p['detection_rate_first_window'] * 100:.0f}% | {ttd_w} | {ttd_s} |")
+        lines.append(f"| {p['shift_sigma']} | {p['detection_rate'] * 100:.0f}% ({_pct(p.get('detection_rate_ci95'), 0)}) | "
+                     f"{p['detection_rate_first_window'] * 100:.0f}% ({_pct(p.get('first_window_ci95'), 0)}) | {ttd_w} | {ttd_s} |")
     lines += [
         "",
         "## Accuracy recovery (concept drift)",
         "",
+        f"Mean over {rec['runs']} seeds, 95% CI in brackets.",
+        "",
         "| Model | Data | F1 | Accuracy |",
         "|---|---|---|---|",
-        f"| Champion v1 | pre-drift | {rec['champion_f1_pre']:.3f} | {rec['champion_acc_pre']:.3f} |",
-        f"| Champion v1 (stale) | post-drift | {rec['champion_f1_post']:.3f} | {rec['champion_acc_post']:.3f} |",
+        f"| Champion v1 | pre-drift | {rec['champion_f1_pre']:.3f} | {rec['champion_acc_pre']:.3f} {_ci(rec, 'champion_acc_pre')} |",
+        f"| Champion v1 (stale) | post-drift | {rec['champion_f1_post']:.3f} {_ci(rec, 'champion_f1_post')} | "
+        f"{rec['champion_acc_post']:.3f} {_ci(rec, 'champion_acc_post')} |",
         f"| Challenger (auto-retrained on {WINDOW}-sample window) | post-drift | "
-        f"{rec['challenger_f1_post']:.3f} | {rec['challenger_acc_post']:.3f} |",
+        f"{rec['challenger_f1_post']:.3f} {_ci(rec, 'challenger_f1_post')} | {rec['challenger_acc_post']:.3f} {_ci(rec, 'challenger_acc_post')} |",
         "",
         "## End-to-end recovery (MTTR)",
         "",
@@ -259,7 +278,47 @@ def to_markdown(res: dict[str, Any]) -> str:
         lines.append(f"\n_{mttr['runs']} live runs against the docker-compose stack (CPU only)._")
     else:
         lines.append("_MTTR not measured in offline mode. Run with `--live` against `make up`._")
+    for key, title in (("synthetic", "Retraining strategies: synthetic regime-shift stream"),
+                       ("elec2", "Retraining strategies: ELEC2 (real electricity-price data)")):
+        sec = (res.get("strategies") or {}).get(key)
+        if not sec:
+            continue
+        note = (f"{sec['seeds']} seeds × {sec['windows']} windows of {sec['window_size']}; mean prequential accuracy, 95% CI."
+                if key == "synthetic" else
+                f"{sec['windows']} chronological windows of {sec['window_size']} after a {sec['warmup']}-row warm-up; "
+                "95% CI by moving-block bootstrap. *Persistence* predicts the previous label: a strong ELEC2 "
+                "baseline driven by label autocorrelation, which feature-based models don't use.")
+        lines += ["", f"## {title}", "", note, "",
+                  "| Strategy | Accuracy (95% CI) | Training runs | Promoted |", "|---|---|---|---|"]
+        for r in sec["rows"]:
+            lines.append(f"| {STRATEGY_NAMES.get(r['strategy'], r['strategy'])} | {r['accuracy']:.3f} "
+                         f"[{r['ci95'][0]:.3f}, {r['ci95'][1]:.3f}] | {r['retrains']:g} | {r['promotions']:g} |")
     return "\n".join(lines) + "\n"
+
+
+STRATEGY_NAMES = {
+    "persistence": "Persistence (previous label)", "static": "Static model (never retrain)",
+    "scheduled-10": "Scheduled (every 10 windows)", "every-window": "Retrain every window",
+    "driftguard": "**DriftGuard** (drift-triggered + gate)", "driftguard-cd4": "**DriftGuard**, 4-window cooldown",
+}
+
+
+def _pct(ci: list[float] | None, digits: int = 1) -> str:
+    return "n/a" if not ci else f"{ci[0] * 100:.{digits}f}–{ci[1] * 100:.{digits}f}%"
+
+
+def _ci(rec: dict[str, Any], k: str) -> str:
+    c = rec.get("ci95", {}).get(k)
+    return f"[{c[0]:.3f}, {c[1]:.3f}]" if c else ""
+
+
+def _previous(out: str, key: str) -> Any:
+    """Keep the last live measurement when re-running only the offline parts."""
+    p = Path(out) / "results.json"
+    try:
+        return json.loads(p.read_text()).get(key) if p.exists() else None
+    except (OSError, ValueError):
+        return None
 
 
 def main() -> int:
@@ -267,7 +326,11 @@ def main() -> int:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--offline", action="store_true", help="statistical benchmarks only (default)")
     mode.add_argument("--live", action="store_true", help="also measure MTTR against the running stack")
-    ap.add_argument("--runs", type=int, default=20)
+    ap.add_argument("--runs", type=int, default=100, help="seeds for the offline statistics")
+    ap.add_argument("--live-runs", type=int, default=10, help="live MTTR runs against the stack")
+    ap.add_argument("--strategy-seeds", type=int, default=20, help="seeds for the synthetic strategy replay")
+    ap.add_argument("--no-elec2", action="store_true", help="skip the ELEC2 replay (needs a one-time OpenML download)")
+    ap.add_argument("--data-home", default=str(ROOT / "bench" / "data" / ".openml"))
     ap.add_argument("--quick", action="store_true", help="fewer windows per run (CI)")
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--api", default=os.environ.get("DRIFTGUARD_API", "http://localhost:8000"))
@@ -281,7 +344,11 @@ def main() -> int:
         "config": {"runs": a.runs, "window": WINDOW, "seed": a.seed, "windows_per_run": windows, "live": a.live},
         "detection": detection_sweep(a.runs, windows, max_windows=10, seed=a.seed),
         "recovery": recovery(max(3, a.runs // (4 if a.quick else 1)), seed=a.seed),
-        "mttr": live_mttr(a.api, a.runs, a.seed) if a.live else None,
+        "mttr": live_mttr(a.api, a.live_runs, a.seed) if a.live else _previous(a.out, "mttr"),
+        "strategies": {
+            "synthetic": compare_synthetic(2 if a.quick else a.strategy_seeds),
+            "elec2": None if (a.quick or a.no_elec2) else compare_elec2(a.data_home),
+        },
     }
     res["elapsed_s"] = round(time.time() - t, 1)
     out = Path(a.out)

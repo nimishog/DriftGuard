@@ -3,7 +3,7 @@ COMPOSE ?= $(shell docker compose version >/dev/null 2>&1 && echo 'docker compos
 COMPOSE_TEST := $(COMPOSE) -f docker-compose.yml -f docker-compose.test.yml
 
 .PHONY: install test test-unit test-api test-frontend test-integration test-e2e bench lint \
-        build up up-test up-bench down logs screenshots k6 eval reset e2e-image noisy publish
+        build up up-test up-bench down logs screenshots k6 eval reset e2e-image noisy publish capacity bench-cloud
 
 install:
 	uv sync
@@ -71,6 +71,12 @@ k6:
 
 eval:
 	$(PY) python bench/eval_pipeline.py --runs 10 --live --out bench/results
+
+capacity:  ## throughput steps on one worker (run against `make up`)
+	k6 run --summary-export bench/results/capacity_summary.json bench/capacity.js | tee bench/results/capacity_output.txt
+
+bench-cloud:  ## live AWS stack: cold start, warm latency, 5 recovery runs (needs deploy/.env.deploy)
+	$(PY) python bench/cloud_bench.py --runs 5 --cold 3 --out bench/results
 
 noisy:
 	$(PY) python bench/noisy_neighbor.py --api http://localhost:8000
