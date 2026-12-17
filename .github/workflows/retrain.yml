@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
       # AWS (lambda mode): short-lived credentials via GitHub OIDC, no stored access keys
       - if: vars.DRIFTGUARD_MODE == 'lambda'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
