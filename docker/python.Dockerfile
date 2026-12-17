@@ -1,5 +1,5 @@
 # Shared dependency layers for every Python component; two thin targets on top.
-FROM python:3.12-slim AS deps
+FROM python:3.15-slim AS deps
 COPY --from=ghcr.io/astral-sh/uv:0.5.9 /uv /usr/local/bin/uv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_SYSTEM_PYTHON=1 UV_COMPILE_BYTECODE=1
 WORKDIR /app
