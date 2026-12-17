@@ -45,7 +45,7 @@ The full tables are in [`bench/results/results.md`](bench/results/results.md). M
 
 | # | Component | Runtime | Role |
 |---|---|---|---|
-| 1 | Mission Control | React, Vite, Tailwind, Recharts, Framer Motion | animated landing page plus a live dashboard: status, simulator, drift charts, registry with rollback, event log |
+| 1 | Mission Control | React, Vite, Tailwind, Recharts, GSAP, Framer Motion (self-hosted DM Sans / IBM Plex Mono) | animated landing page plus a live dashboard: status, simulator, drift charts, registry with rollback, event log |
 | 2 | Traffic & drift simulator | Python | normal or shifted traffic, then delayed ground-truth labels |
 | 3 | Serving API | FastAPI + Uvicorn | in-memory inference, async telemetry, SSE, zero-downtime hot-swap and rollback |
 | 4 | Redis | Redis 7 | `feature_stream`, `label_stream`, `pipeline_events`, retraining lock, live model pointer |
@@ -65,7 +65,7 @@ Further reading:
 
 ```bash
 make up                 # builds images (incl. driftguard-trainer) and starts the stack
-open http://localhost:5173        # → "Launch Mission Control" → click "Severe Drift"
+open http://localhost:5173        # → "Mission Control" → Traffic simulator → Presets → "Severe drift"
 ```
 
 Watch the state pill go **Healthy → Drift Detected → Retraining → Hot-Swapping → Healthy**. The badge flips to `v2`, and every transition appears in the live log. You can roll back to `v1` with one click.
@@ -77,7 +77,7 @@ Detecting drift needs no labels. **Fixing** concept drift, where P(y|x) changes,
 ## Tests
 
 ```bash
-make test               # unit + API (~220 tests, ~30 s) and frontend (44 Vitest tests)
+make test               # unit + API (229 tests, ~30 s) and frontend (49 Vitest tests)
 make up-test && make test-integration   # 10 tests on the real compose stack, real DooD trainer
 make test-e2e           # Playwright (official image) drives the UI through a full self-healing run
 make bench              # benchmark-harness contract tests

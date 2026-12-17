@@ -83,9 +83,9 @@ The API mounts the registry `:ro`, so it cannot write `active_model.json` during
 ## 6. Test pyramid
 | Layer | Count | Runs in |
 |---|---|---|
-| Unit (pure Python, fakeredis, moto) | ~135 | ~12 s |
-| API (FastAPI TestClient, fakeredis, tmp storage) | ~80 | ~15 s |
-| Frontend (Vitest, RTL, MSW) | 44 | ~4 s |
+| Unit (pure Python, fakeredis, moto) | 142 | ~12 s |
+| API (FastAPI TestClient, fakeredis, tmp storage) | 87 | ~15 s |
+| Frontend (Vitest, RTL, MSW) | 49 | ~4 s |
 | Integration (real docker-compose stack, real DooD trainer) | 10 | ~2 min |
-| E2E (Playwright in the official image) | 2 + screenshots | ~2 min |
+| E2E (Playwright; gated in CI) | 2 browser runs + 4 screenshot captures | ~1 min |
 | Bench contracts | 2 | ~5 s |

@@ -76,7 +76,7 @@ On `main`, and **only if every gate passes**, both halves deploy in parallel:
 - **Frontend.** CI records the live Vercel deployment, then builds, deploys and **explicitly promotes** the new one. Promotion is needed because Vercel stops auto-assigning the production domain after any rollback. It then runs `deploy/smoke.sh frontend` (`/`, `/app` and the JS bundle). If the smoke test fails, it **re-promotes the previous deployment**.
 - **Rollback drill.** In **Actions → CI/CD → Run workflow**, tick *rollback_drill* to force both smoke tests to fail and watch the rollbacks happen.
 
-Pull requests and `feat/**` branches run the gates but never deploy. **Dependabot** (`.github/dependabot.yml`) opens weekly grouped update PRs for Python (uv), npm, GitHub Actions and Docker base images; they deploy only once merged and green. Vercel's own Git auto-deploy is disconnected, because it would bypass the tests.
+Pull requests and `feat/**` branches run the gates but never deploy. **Dependabot** (`.github/dependabot.yml`) opens one weekly PR per ecosystem with grouped **minor and patch** updates for Python (uv), npm and GitHub Actions, plus Docker base images. Major npm/Python upgrades (e.g. React 19, Tailwind 4, Vite 8) are skipped and done as deliberate migrations. Docker updates are kept on Python <3.13, Node LTS, and the Playwright image pinned with its library. Like any change, they deploy only once merged and green. Vercel's own Git auto-deploy is disconnected, because it would bypass the tests.
 
 AWS access uses the OIDC role `driftguard-github-deployer`, which can only push this ECR repository and update this function, and is assumable only from `main`. The frontend deploy needs the `VERCEL_TOKEN` secret (`deploy/aws.sh github`).
 
