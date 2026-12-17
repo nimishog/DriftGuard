@@ -61,6 +61,14 @@ The trainer authenticates to AWS with **GitHub OIDC**, not stored access keys. T
 
 Measured on the first real deploy (ap-south-1): a 400-sample severe batch completes in ~1.8 s inside one invocation; drift detection and trainer dispatch take ~1 s; the GitHub Actions trainer runs in ~30 s plus runner queueing; the hot-swap takes ~50 ms. Cold start is ~11 s at 1024 MB.
 
+## Continuous deployment (test-gated)
+`.github/workflows/ci.yml` deploys every push to `main`, but **only if all test jobs pass** (Python unit + API, frontend, and Docker integration):
+
+- **Backend:** builds the Lambda image tagged with the commit SHA, pushes it to ECR, updates the function, and smoke-tests `/health/status`. AWS access uses the OIDC role `driftguard-github-deployer`, which can only push this ECR repository and update this function, and is assumable only from `main`.
+- **Frontend:** `vercel pull/build/deploy --prebuilt --prod` with the project's production env vars, then checks that `/` and `/app` return 200. It needs the `VERCEL_TOKEN` repository secret (put it in `deploy/.env.deploy` and run `deploy/aws.sh github`).
+
+Pull requests and feature branches run the tests but never deploy. Vercel's own Git auto-deploy is deliberately not connected, because it would deploy even when tests fail.
+
 ## Deploy manually
 
 ```bash

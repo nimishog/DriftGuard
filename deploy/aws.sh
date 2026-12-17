@@ -30,6 +30,7 @@ ECR_REPO=driftguard-api
 FN=driftguard-api
 LAMBDA_ROLE=driftguard-lambda
 GH_ROLE=driftguard-github-trainer
+DEPLOY_ROLE=driftguard-github-deployer
 GH_REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 IMAGE=$ACCOUNT.dkr.ecr.$REGION.amazonaws.com/$ECR_REPO:latest
 OIDC=token.actions.githubusercontent.com
@@ -92,6 +93,33 @@ JSON
     aws iam create-role --role-name "$GH_ROLE" --assume-role-policy-document "$trust" >/dev/null
   fi
   aws iam put-role-policy --role-name "$GH_ROLE" --policy-name s3-driftguard --policy-document "$(s3_policy)"
+
+  log "CI deploy role $DEPLOY_ROLE (main branch only: push $ECR_REPO, update $FN)"
+  local deploy_trust deploy_policy
+  deploy_trust=$(cat <<JSON
+{"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+ "Principal":{"Federated":"arn:aws:iam::$ACCOUNT:oidc-provider/$OIDC"},
+ "Action":"sts:AssumeRoleWithWebIdentity",
+ "Condition":{"StringEquals":{"$OIDC:aud":"sts.amazonaws.com"},
+              "StringLike":{"$OIDC:sub":["$sub_prefix:ref:refs/heads/main","repo:$GH_REPO:ref:refs/heads/main"]}}}]}
+JSON
+)
+  deploy_policy=$(cat <<JSON
+{"Version":"2012-10-17","Statement":[
+ {"Effect":"Allow","Action":"ecr:GetAuthorizationToken","Resource":"*"},
+ {"Effect":"Allow","Action":["ecr:BatchCheckLayerAvailability","ecr:InitiateLayerUpload","ecr:UploadLayerPart",
+   "ecr:CompleteLayerUpload","ecr:PutImage","ecr:BatchGetImage","ecr:GetDownloadUrlForLayer"],
+  "Resource":"arn:aws:ecr:$REGION:$ACCOUNT:repository/$ECR_REPO"},
+ {"Effect":"Allow","Action":["lambda:UpdateFunctionCode","lambda:GetFunction","lambda:GetFunctionConfiguration","lambda:GetFunctionUrlConfig"],
+  "Resource":"arn:aws:lambda:$REGION:$ACCOUNT:function:$FN"}]}
+JSON
+)
+  if aws iam get-role --role-name "$DEPLOY_ROLE" >/dev/null 2>&1; then
+    aws iam update-assume-role-policy --role-name "$DEPLOY_ROLE" --policy-document "$deploy_trust"
+  else
+    aws iam create-role --role-name "$DEPLOY_ROLE" --assume-role-policy-document "$deploy_trust" >/dev/null
+  fi
+  aws iam put-role-policy --role-name "$DEPLOY_ROLE" --policy-name deploy-driftguard --policy-document "$deploy_policy"
 
   if [ -z "${DRIFTGUARD_ADMIN_KEY:-}" ]; then
     log "Generating admin key → $ENV_FILE"
@@ -176,6 +204,21 @@ github() {
   printf '%s' "$DRIFTGUARD_REDIS_URL" | gh secret set DRIFTGUARD_REDIS_URL
   printf '%s' "$DRIFTGUARD_ADMIN_KEY" | gh secret set DRIFTGUARD_ADMIN_KEY
   printf '%s' "$DRIFTGUARD_API_URL" | gh secret set DRIFTGUARD_API_URL
+
+  log "CI deploy settings (test-gated continuous deployment)"
+  gh variable set AWS_DEPLOY_ROLE_ARN --body "$(aws iam get-role --role-name "$DEPLOY_ROLE" --query Role.Arn --output text)"
+  gh variable set ECR_REPOSITORY --body "$ECR_REPO"
+  gh variable set LAMBDA_FUNCTION --body "$FN"
+  gh variable set DRIFTGUARD_API_URL --body "$DRIFTGUARD_API_URL"
+  if [ -f frontend/.vercel/project.json ]; then
+    gh variable set VERCEL_ORG_ID --body "$(python3 -c 'import json;print(json.load(open("frontend/.vercel/project.json"))["orgId"])')"
+    gh variable set VERCEL_PROJECT_ID --body "$(python3 -c 'import json;print(json.load(open("frontend/.vercel/project.json"))["projectId"])')"
+  fi
+  if [ -n "${VERCEL_TOKEN:-}" ]; then
+    printf '%s' "$VERCEL_TOKEN" | gh secret set VERCEL_TOKEN
+  else
+    echo "! VERCEL_TOKEN not in $ENV_FILE: frontend auto-deploy will be skipped until it is added"
+  fi
 }
 
 cors() {
@@ -205,6 +248,8 @@ destroy() {
   aws lambda delete-function --function-name "$FN" 2>/dev/null || true
   aws ecr delete-repository --repository-name "$ECR_REPO" --force >/dev/null 2>&1 || true
   aws s3 rb "s3://$BUCKET" --force 2>/dev/null || true
+  aws iam delete-role-policy --role-name "$DEPLOY_ROLE" --policy-name deploy-driftguard 2>/dev/null || true
+  aws iam delete-role --role-name "$DEPLOY_ROLE" 2>/dev/null || true
   for r in "$LAMBDA_ROLE" "$GH_ROLE"; do
     aws iam delete-role-policy --role-name "$r" --policy-name s3-driftguard 2>/dev/null || true
     aws iam detach-role-policy --role-name "$r" --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole 2>/dev/null || true

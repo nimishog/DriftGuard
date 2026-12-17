@@ -1,9 +1,19 @@
 name: CI
 
+# Every push runs the tests. On main, and only when ALL test jobs pass, the backend is
+# deployed to AWS Lambda and the frontend to Vercel (continuous deployment).
 on:
   push:
     branches: [main, "feat/**"]
   pull_request:
+
+permissions:
+  contents: read
+  id-token: write   # GitHub OIDC -> AWS deploy role (no stored AWS keys)
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}   # never cancel a main deploy midway
 
 jobs:
   python:
@@ -46,3 +56,82 @@ jobs:
       - run: uv run pytest -m integration
       - if: failure()
         run: docker compose logs --tail=200
+
+  deploy-backend:
+    name: Deploy backend (AWS Lambda)
+    needs: [python, frontend, integration]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: { group: deploy-backend, cancel-in-progress: false }
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - uses: docker/setup-buildx-action@v3
+      - name: Build and push Lambda image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+        run: |
+          # --provenance=false: Lambda rejects OCI image indexes with attestation manifests
+          docker buildx build --platform linux/amd64 --provenance=false --push \
+            -f docker/python.Dockerfile --target lambda \
+            -t "$IMAGE:$IMAGE_TAG" -t "$IMAGE:latest" .
+      - name: Update Lambda
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}
+        run: |
+          aws lambda update-function-code --function-name "${{ vars.LAMBDA_FUNCTION }}" \
+            --image-uri "$IMAGE:$IMAGE_TAG" --output text --query LastUpdateStatus
+          aws lambda wait function-updated-v2 --function-name "${{ vars.LAMBDA_FUNCTION }}"
+      - name: Smoke test
+        run: |
+          for i in 1 2 3 4 5 6; do   # first call after an update is a cold start
+            body=$(curl -sS --max-time 60 "${{ vars.DRIFTGUARD_API_URL }}/health/status") && \
+              echo "$body" | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['model_version'] and d['redis']=='up', d; print('healthy:', d['model_version'])" && exit 0
+            sleep 10
+          done
+          echo "::error::backend smoke test failed"; exit 1
+
+  deploy-frontend:
+    name: Deploy frontend (Vercel)
+    needs: [python, frontend, integration]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: { group: deploy-frontend, cancel-in-progress: false }
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Vercel token
+        id: token
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::warning::VERCEL_TOKEN secret not set; skipping frontend deploy"; echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.token.outputs.ok == 'true'
+        name: Build and deploy to production
+        run: |
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          url=$(npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN")
+          echo "Deployed: $url"
+          echo "### Frontend deployed: $url" >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.token.outputs.ok == 'true'
+        name: Smoke test
+        run: |
+          for p in / /app; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "https://driftguard-two.vercel.app$p")
+            echo "$p -> $code"; [ "$code" = 200 ] || exit 1
+          done
