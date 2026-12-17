@@ -194,3 +194,22 @@ def test_vercel_config_serves_spa_routes():
     [rewrite] = cfg["rewrites"]
     assert rewrite["destination"] == "/index.html"  # /app survives a refresh / deep link
     assert cfg["outputDirectory"] == "dist"
+
+
+def test_severe_simulation_retrains_with_default_label_throttle(make_app):
+    """Regression (found on real Lambda): the throttled re-check had just run during the batch,
+    and with no further traffic the parked window never retrained."""
+    app, trig = make_app(inline_eval_every=200)  # default label_check_seconds=1.0
+    with TestClient(app) as c:
+        c.post("/simulate/batch", json={"mode": "severe", "n": 400, "seed": 3})
+    trig.trigger.assert_called_once()
+
+
+def test_feedback_unparks_drift_window_immediately(make_app):
+    app, trig = make_app(inline_eval_every=200)
+    df = oracle.generate_mode(200, "severe", seed=9)
+    with TestClient(app) as c:
+        rids = [c.post("/predict", json=row_payload(row)).json()["request_id"] for _, row in df.iterrows()]
+        trig.trigger.assert_not_called()
+        c.post("/feedback", json={"items": [{"request_id": r, "label": int(y)} for r, y in zip(rids, df["label"], strict=True)]})
+    trig.trigger.assert_called_once()

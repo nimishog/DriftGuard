@@ -59,7 +59,7 @@ def _run(ctx, job_id: str, body: SimulateRequest) -> None:  # type: ignore[no-un
                         mean_shift=body.mean_shift, var_scale=body.var_scale, seed=body.seed)
         client.flush()
         if ctx.inline is not None:
-            ctx.inline.maybe_check_pending()  # labels just arrived: let parked drift windows retrain
+            ctx.inline.check_pending_now()  # labels just landed: parked drift windows can retrain now
         acc = f"{res.accuracy:.1%}" if res.accuracy is not None else "n/a"
         ctx.bus.publish("STREAM", "simulation_finished",
                         f"Streamed {res.sent} {body.mode} samples — live accuracy on batch {acc}",

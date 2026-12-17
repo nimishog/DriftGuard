@@ -13,3 +13,6 @@ frontend/dist/
 .env
 bench/results/*.tmp
 test-results/
+
+# deployment secrets (never commit)
+deploy/.env.deploy

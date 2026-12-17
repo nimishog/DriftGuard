@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 
 from driftguard import keys, streams
@@ -7,6 +9,7 @@ from driftguard.schemas import FeedbackRequest, PredictRequest, PredictResponse
 from services.serving_api.app.inference import ModelUnavailableError, log_record, predict_core
 
 router = APIRouter()
+log = logging.getLogger("driftguard.api")
 
 
 @router.post("/predict", response_model=PredictResponse)
@@ -38,6 +41,12 @@ def record_feedback(ctx, items: list[dict]) -> dict:  # type: ignore[no-untyped-
 def feedback(body: FeedbackRequest, request: Request) -> dict:
     ctx = request.app.state.ctx
     try:
-        return record_feedback(ctx, [i.model_dump() for i in body.items])
+        result = record_feedback(ctx, [i.model_dump() for i in body.items])
     except Exception as exc:
         raise HTTPException(503, f"label store unavailable: {exc}") from exc
+    if ctx.inline is not None:  # serverless: delayed labels may unblock a parked drift window
+        try:
+            ctx.inline.check_pending_now()
+        except Exception as exc:
+            log.warning("parked-window check failed: %s", exc)
+    return result

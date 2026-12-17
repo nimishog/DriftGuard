@@ -13,6 +13,10 @@ concurrency:
   group: driftguard-retrain   # belt-and-braces on top of the Redis NX lock
   cancel-in-progress: false
 
+permissions:
+  id-token: write   # GitHub OIDC -> AWS IAM role
+  contents: read
+
 jobs:
   train:
     runs-on: ubuntu-latest
@@ -20,10 +24,7 @@ jobs:
     env:
       # "cloud" = R2 storage (Cloud Run stack); set repo variable DRIFTGUARD_MODE=lambda for S3 (AWS stack)
       DRIFTGUARD_MODE: ${{ vars.DRIFTGUARD_MODE || 'cloud' }}
-      DRIFTGUARD_S3_BUCKET: ${{ secrets.DRIFTGUARD_S3_BUCKET }}
-      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: ${{ secrets.AWS_REGION }}
+      DRIFTGUARD_S3_BUCKET: ${{ vars.DRIFTGUARD_S3_BUCKET }}
       DRIFTGUARD_REDIS_URL: ${{ secrets.DRIFTGUARD_REDIS_URL }}
       DRIFTGUARD_API_URL: ${{ secrets.DRIFTGUARD_API_URL }}
       DRIFTGUARD_ADMIN_KEY: ${{ secrets.DRIFTGUARD_ADMIN_KEY }}
@@ -37,6 +38,12 @@ jobs:
       TRIGGER_CAUSE: ${{ github.event.client_payload.trigger_cause }}
     steps:
       - uses: actions/checkout@v4
+      # AWS (lambda mode): short-lived credentials via GitHub OIDC, no stored access keys
+      - if: vars.DRIFTGUARD_MODE == 'lambda'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
       - uses: astral-sh/setup-uv@v4
         with:
           python-version: "3.12"

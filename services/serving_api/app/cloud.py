@@ -32,6 +32,11 @@ class InlineDriftEvaluator:
             self.processor.process(window)
         self.maybe_check_pending()
 
+    def check_pending_now(self) -> None:
+        """Unthrottled re-check, used right after ground-truth labels arrive."""
+        self._last_check = time.monotonic()
+        self.processor.check_pending()
+
     def maybe_check_pending(self) -> None:
         """Parked drift windows wait for delayed labels; re-check them at most once per interval."""
         now = time.monotonic()

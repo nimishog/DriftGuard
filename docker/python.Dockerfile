@@ -4,7 +4,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.5.9 /uv /usr/local/bin/uv
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 UV_SYSTEM_PYTHON=1 UV_COMPILE_BYTECODE=1
 WORKDIR /app
 COPY pyproject.toml ./
-RUN uv pip install --no-cache -r pyproject.toml
+RUN uv pip install --no-cache -r pyproject.toml --extra cloud  # boto3: S3 (Lambda) / R2 (Cloud Run)
 
 FROM deps AS core
 COPY driftguard ./driftguard
