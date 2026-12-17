@@ -37,14 +37,14 @@ jobs:
       WINDOW_PATH: ${{ github.event.client_payload.window_path }}
       TRIGGER_CAUSE: ${{ github.event.client_payload.trigger_cause }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # AWS (lambda mode): short-lived credentials via GitHub OIDC, no stored access keys
       - if: vars.DRIFTGUARD_MODE == 'lambda'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-      - uses: astral-sh/setup-uv@v4
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
       - run: uv sync --no-dev --extra cloud
