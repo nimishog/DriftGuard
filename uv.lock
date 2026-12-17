@@ -370,7 +370,7 @@ provides-extras = ["cloud"]
 [package.metadata.requires-dev]
 dev = [
     { name = "boto3", specifier = ">=1.45.0" },
-    { name = "fakeredis", extras = ["lua"], specifier = ">=2.26" },
+    { name = "fakeredis", extras = ["lua"], specifier = ">=2.41.0" },
     { name = "freezegun", specifier = ">=1.5" },
     { name = "hypothesis", specifier = ">=6.173.3" },
     { name = "moto", extras = ["s3"], specifier = ">=5.0" },
