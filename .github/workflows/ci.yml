@@ -171,20 +171,22 @@ jobs:
       - name: Build and deploy to production
         id: deploy
         run: |
+          source ../deploy/vercel_promote.sh
           vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
           vercel build --prod --token="$VERCEL_TOKEN"
           url=$(vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN")
-          # explicit promote: after any rollback Vercel stops auto-assigning the production domain
-          vercel promote "$url" --yes --token="$VERCEL_TOKEN"
           echo "url=$url" >> "$GITHUB_OUTPUT"
+          # explicit promote: after any rollback Vercel stops auto-assigning the production domain
+          promote "$url"
       - name: Smoke test (routes + bundle)
         id: smoke
         run: ../deploy/smoke.sh frontend "$SITE"
       - name: Auto-rollback to the previous deployment
         if: failure() && steps.deploy.outcome == 'success' && steps.smoke.outcome == 'failure'
         run: |
+          source ../deploy/vercel_promote.sh
           echo "::warning::Smoke test failed; promoting ${{ steps.prev.outputs.url }} back to production"
-          vercel promote "${{ steps.prev.outputs.url }}" --yes --token="$VERCEL_TOKEN"
+          promote "${{ steps.prev.outputs.url }}"
           SMOKE_FORCE_FAIL=0 ../deploy/smoke.sh frontend "$SITE"
           {
             echo "### ⚠️ Frontend rolled back"
