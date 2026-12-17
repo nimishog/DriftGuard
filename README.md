@@ -1,5 +1,7 @@
 # DriftGuard
 
+[![CI/CD](https://github.com/nimishog/DriftGuard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nimishog/DriftGuard/actions/workflows/ci.yml) [![Live demo](https://img.shields.io/badge/demo-live-22d3ee)](https://driftguard-two.vercel.app)
+
 **Models that heal themselves.** DriftGuard is an event-driven, dual-plane continuous-training system. A millisecond **hot serving path** stays completely separate from an **asynchronous control plane**. The control plane detects statistical drift, retrains in a sandboxed container, gates the challenger against the champion, and hot-swaps it in with zero downtime. The whole stack runs locally with one `docker compose up`, and the same code deploys to a near-$0 scale-to-zero cloud stack on Google Cloud Run or AWS Lambda.
 
 **Live demo:** https://driftguard-two.vercel.app (dashboard at [/app](https://driftguard-two.vercel.app/app)). It runs on AWS Lambda, S3, Upstash Redis and GitHub Actions, and scales to zero, so the first request after idle takes ~10 s while Lambda cold-starts. The simulator and rollback require the admin key. Every push to `main` that passes all tests is deployed automatically (see [CD](docs/AWS_LAMBDA.md#continuous-deployment-test-gated)).
