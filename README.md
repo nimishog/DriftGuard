@@ -1,6 +1,6 @@
 # DriftGuard
 
-[![CI/CD](https://github.com/nimishog/DriftGuard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nimishog/DriftGuard/actions/workflows/ci.yml) [![Live demo](https://img.shields.io/badge/demo-live-22d3ee)](https://driftguard-two.vercel.app)
+[![CI/CD](https://github.com/nimishog/DriftGuard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nimishog/DriftGuard/actions/workflows/ci.yml) [![Live demo](https://img.shields.io/badge/demo-live-22d3ee)](https://driftguard-two.vercel.app) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **Models that heal themselves.** DriftGuard is an event-driven, dual-plane continuous-training system. A millisecond **hot serving path** stays completely separate from an **asynchronous control plane**. The control plane detects statistical drift, retrains in a sandboxed container, gates the challenger against the champion, and hot-swaps it in with zero downtime. The whole stack runs locally with one `docker compose up`, and the same code deploys to a near-$0 scale-to-zero cloud stack on Google Cloud Run or AWS Lambda.
 
@@ -127,3 +127,7 @@ make bench              # benchmark-harness contract tests
 ![Hover explanations on every metric](docs/screenshots/app-tooltip-dark.png)
 
 <p align="center"><img src="docs/screenshots/landing-mobile.png" width="280" alt="Mobile landing page"></p>
+
+## License
+
+[MIT](LICENSE). The bundled fonts keep their own licenses (SIL Open Font License), in `frontend/licenses/`.
