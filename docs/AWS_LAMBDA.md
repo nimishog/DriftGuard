@@ -42,7 +42,26 @@ To lower polling further, build the frontend with `VITE_STATUS_POLL_MS=10000`. C
 
 **The trade-off is cold starts.** After the function has been idle, importing scipy, scikit-learn and pandas takes about **3–6 s**. Warm requests stay in the millisecond range. If a demo needs instant responses, set provisioned concurrency to 1, which is no longer $0. Alternatively, ping `/health/status` before you present.
 
-## Deploy
+## One-command deploy (`deploy/aws.sh`)
+The repository includes an idempotent script that performs every step below. It reads secrets from the git-ignored `deploy/.env.deploy` and never prints them.
+
+```bash
+# deploy/.env.deploy needs DRIFTGUARD_REDIS_URL (rediss://...) and DRIFTGUARD_GITHUB_TOKEN
+deploy/aws.sh infra    # private S3 bucket, ECR, Lambda role, GitHub OIDC trainer role, admin key
+deploy/aws.sh seed     # baseline data + Champion v1 into S3
+deploy/aws.sh image    # build + push the Lambda image
+deploy/aws.sh lambda   # function + streaming Function URL
+deploy/aws.sh github   # repo variables/secrets for the retrain workflow
+deploy/aws.sh cors https://<project>.vercel.app
+deploy/aws.sh smoke    # GET /health/status
+deploy/aws.sh destroy  # remove everything
+```
+
+The trainer authenticates to AWS with **GitHub OIDC**, not stored access keys. The script trusts the subject prefix your repository actually uses, read from `repos/<owner>/<repo>/actions/oidc/customization/sub`. That includes GitHub's *immutable subject* format, `repo:<owner>@<id>/<repo>@<id>:…`, which the classic `repo:<owner>/<repo>:*` pattern does not match.
+
+Measured on the first real deploy (ap-south-1): a 400-sample severe batch completes in ~1.8 s inside one invocation; drift detection and trainer dispatch take ~1 s; the GitHub Actions trainer runs in ~30 s plus runner queueing; the hot-swap takes ~50 ms. Cold start is ~11 s at 1024 MB.
+
+## Deploy manually
 
 ```bash
 export AWS_REGION=us-east-1 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
@@ -79,8 +98,8 @@ aws lambda add-permission --function-name driftguard-api --statement-id url --ac
   --principal '*' --function-url-auth-type NONE
 
 # 6. Trainer: in the GitHub repo set variable DRIFTGUARD_MODE=lambda and secrets
-#    DRIFTGUARD_REDIS_URL, DRIFTGUARD_S3_BUCKET, DRIFTGUARD_ADMIN_KEY, DRIFTGUARD_API_URL, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION
-#    (an IAM user limited to the bucket; or switch the workflow to GitHub OIDC + a role).
+#    DRIFTGUARD_REDIS_URL, DRIFTGUARD_ADMIN_KEY, DRIFTGUARD_API_URL, and variables DRIFTGUARD_S3_BUCKET,
+#    AWS_REGION, AWS_ROLE_ARN (an IAM role trusted via GitHub OIDC; see deploy/aws.sh infra).
 
 # 7. Frontend: see "Frontend on Vercel" below
 ```

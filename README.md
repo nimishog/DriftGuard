@@ -2,6 +2,8 @@
 
 **Models that heal themselves.** DriftGuard is an event-driven, dual-plane continuous-training system. A millisecond **hot serving path** stays completely separate from an **asynchronous control plane**. The control plane detects statistical drift, retrains in a sandboxed container, gates the challenger against the champion, and hot-swaps it in with zero downtime. The whole stack runs locally with one `docker compose up`, and the same code deploys to a near-$0 scale-to-zero cloud stack on Google Cloud Run or AWS Lambda.
 
+**Live demo:** https://driftguard-two.vercel.app (dashboard at [/app](https://driftguard-two.vercel.app/app)). It runs on AWS Lambda, S3, Upstash Redis and GitHub Actions, and scales to zero, so the first request after idle takes ~10 s while Lambda cold-starts. The simulator and rollback require the admin key.
+
 ![Landing page](docs/screenshots/landing-hero-dark.png)
 
 | Mission Control, mid-recovery | Champion vs Challenger registry |

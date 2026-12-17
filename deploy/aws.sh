@@ -73,13 +73,17 @@ infra() {
   log "GitHub OIDC provider + trainer role $GH_ROLE (repo $GH_REPO only)"
   aws iam get-open-id-connect-provider --open-id-connect-provider-arn "arn:aws:iam::$ACCOUNT:oidc-provider/$OIDC" >/dev/null 2>&1 ||
     aws iam create-open-id-connect-provider --url "https://$OIDC" --client-id-list sts.amazonaws.com >/dev/null
-  local trust
+  # GitHub may issue the immutable subject format (repo:<owner>@<id>/<repo>@<id>:...) instead of
+  # repo:<owner>/<repo>:...; trust whatever prefix this repository actually uses, plus the classic one.
+  local trust sub_prefix
+  sub_prefix=$(gh api "repos/$GH_REPO/actions/oidc/customization/sub" -q '.sub_claim_prefix // empty' 2>/dev/null || true)
+  sub_prefix=${sub_prefix:-repo:$GH_REPO}
   trust=$(cat <<JSON
 {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
  "Principal":{"Federated":"arn:aws:iam::$ACCOUNT:oidc-provider/$OIDC"},
  "Action":"sts:AssumeRoleWithWebIdentity",
  "Condition":{"StringEquals":{"$OIDC:aud":"sts.amazonaws.com"},
-              "StringLike":{"$OIDC:sub":"repo:$GH_REPO:*"}}}]}
+              "StringLike":{"$OIDC:sub":["$sub_prefix:*","repo:$GH_REPO:*"]}}}]}
 JSON
 )
   if aws iam get-role --role-name "$GH_ROLE" >/dev/null 2>&1; then
