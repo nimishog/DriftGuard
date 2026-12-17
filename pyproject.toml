@@ -84,3 +84,4 @@ known-third-party = ["docker"]
 [tool.mypy]
 python_version = "3.12"
 ignore_missing_imports = true
+namespace_packages = false  # the repo's docker/ folder (Dockerfiles) shadowed the docker SDK

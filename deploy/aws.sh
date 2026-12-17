@@ -210,6 +210,7 @@ github() {
   gh variable set ECR_REPOSITORY --body "$ECR_REPO"
   gh variable set LAMBDA_FUNCTION --body "$FN"
   gh variable set DRIFTGUARD_API_URL --body "$DRIFTGUARD_API_URL"
+  gh variable set VERCEL_PROD_URL --body "${VERCEL_PROD_URL:-https://driftguard-two.vercel.app}"
   if [ -f frontend/.vercel/project.json ]; then
     gh variable set VERCEL_ORG_ID --body "$(python3 -c 'import json;print(json.load(open("frontend/.vercel/project.json"))["orgId"])')"
     gh variable set VERCEL_PROJECT_ID --body "$(python3 -c 'import json;print(json.load(open("frontend/.vercel/project.json"))["projectId"])')"

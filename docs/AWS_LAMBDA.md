@@ -61,13 +61,24 @@ The trainer authenticates to AWS with **GitHub OIDC**, not stored access keys. T
 
 Measured on the first real deploy (ap-south-1): a 400-sample severe batch completes in ~1.8 s inside one invocation; drift detection and trainer dispatch take ~1 s; the GitHub Actions trainer runs in ~30 s plus runner queueing; the hot-swap takes ~50 ms. Cold start is ~11 s at 1024 MB.
 
-## Continuous deployment (test-gated)
-`.github/workflows/ci.yml` deploys every push to `main`, but **only if all test jobs pass** (Python unit + API, frontend, and Docker integration):
+## Continuous deployment (test-gated, with auto-rollback)
+`.github/workflows/ci.yml` runs on every push and pull request:
 
-- **Backend:** builds the Lambda image tagged with the commit SHA, pushes it to ECR, updates the function, and smoke-tests `/health/status`. AWS access uses the OIDC role `driftguard-github-deployer`, which can only push this ECR repository and update this function, and is assumable only from `main`.
-- **Frontend:** `vercel pull/build/deploy --prebuilt --prod` with the project's production env vars, then checks that `/` and `/app` return 200. It needs the `VERCEL_TOKEN` repository secret (put it in `deploy/.env.deploy` and run `deploy/aws.sh github`).
+| Gate | Checks |
+|---|---|
+| Python | ruff lint, mypy type check, unit + API tests with coverage |
+| Frontend | TypeScript type check, Vitest tests, production build |
+| Integration + E2E | full docker-compose stack, integration tests with the real Docker-out-of-Docker trainer, then a Playwright browser run (landing → dashboard → severe drift → v2 live) |
 
-Pull requests and feature branches run the tests but never deploy. Vercel's own Git auto-deploy is deliberately not connected, because it would deploy even when tests fail.
+On `main`, and **only if every gate passes**, both halves deploy in parallel:
+
+- **Backend.** CI records the live Lambda image, builds and pushes a new image tagged with the commit SHA, updates the function, then runs `deploy/smoke.sh backend` (health check plus a real prediction, tolerant of cold starts). If the smoke test fails, it **rolls back to the recorded image**, re-runs the smoke test, and marks the run failed.
+- **Frontend.** CI records the live Vercel deployment, then builds, deploys and **explicitly promotes** the new one. Promotion is needed because Vercel stops auto-assigning the production domain after any rollback. It then runs `deploy/smoke.sh frontend` (`/`, `/app` and the JS bundle). If the smoke test fails, it **re-promotes the previous deployment**.
+- **Rollback drill.** In **Actions → CI/CD → Run workflow**, tick *rollback_drill* to force both smoke tests to fail and watch the rollbacks happen.
+
+Pull requests and `feat/**` branches run the gates but never deploy. **Dependabot** (`.github/dependabot.yml`) opens weekly grouped update PRs for Python (uv), npm, GitHub Actions and Docker base images; they deploy only once merged and green. Vercel's own Git auto-deploy is disconnected, because it would bypass the tests.
+
+AWS access uses the OIDC role `driftguard-github-deployer`, which can only push this ECR repository and update this function, and is assumable only from `main`. The frontend deploy needs the `VERCEL_TOKEN` secret (`deploy/aws.sh github`).
 
 ## Deploy manually
 
