@@ -28,10 +28,12 @@ export function EventLog({ events }: { events: PipelineEvent[] }) {
       <div className="flex items-center justify-between">
         <h2 className="panel-title">
           <ScrollText size={14} />
-          <Tip text={LOG_TIP}>Live Pipeline Events</Tip>
+          <Tip text={LOG_TIP}>Pipeline events</Tip>
         </h2>
         <span className="font-mono text-[11px] text-muted">
-          {collapsible && !expanded ? `latest ${COMPACT_ROWS} of ${events.length}` : `${events.length} events`}
+          {collapsible && !expanded
+            ? `latest ${COMPACT_ROWS} of ${events.length}`
+            : `${events.length} ${events.length === 1 ? "event" : "events"}`}
         </span>
       </div>
       <div
@@ -58,7 +60,10 @@ export function EventLog({ events }: { events: PipelineEvent[] }) {
                 <time className="shrink-0 text-muted/70" dateTime={new Date(e.ts * 1000).toISOString()}>
                   {clock(e.ts)}
                 </time>
-                <span data-tag={e.tag} className={`w-[68px] shrink-0 font-semibold ${tagClasses[e.tag] ?? "text-muted"}`}>
+                <span
+                  data-tag={e.tag}
+                  className={`w-[68px] shrink-0 font-semibold ${tagClasses[e.tag] ?? "text-muted"}`}
+                >
                   [{e.tag}]
                 </span>
                 <span className="min-w-0 break-words text-ink/90">{e.message}</span>
@@ -75,7 +80,9 @@ export function EventLog({ events }: { events: PipelineEvent[] }) {
           onClick={() => setExpanded((x) => !x)}
           className="mt-3 inline-flex items-center justify-center gap-1.5 self-center rounded-lg border border-line bg-surface/60 px-3 py-1.5 text-xs font-medium text-muted transition hover:border-accent/60 hover:text-ink"
         >
-          {expanded ? `Show latest ${COMPACT_ROWS}` : `Show all ${events.length} events`}
+          {expanded
+            ? `Show latest ${COMPACT_ROWS}`
+            : `Show all ${events.length} ${events.length === 1 ? "event" : "events"}`}
           <ChevronDown size={14} className={`transition-transform ${expanded ? "rotate-180" : ""}`} />
         </button>
       )}

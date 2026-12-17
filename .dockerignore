@@ -8,3 +8,4 @@ frontend/dist
 .hypothesis
 docs/screenshots
 test-results
+frontend/demo-dist

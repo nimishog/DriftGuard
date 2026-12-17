@@ -1,0 +1,223 @@
+.blueprint {
+  container-type: inline-size;
+  border-block: var(--rule);
+  --wire: rgb(var(--accent-2));
+  --edge: rgb(var(--muted));
+  --shade: rgb(var(--bg));
+  --mid: color-mix(in srgb, currentColor 23%, var(--shade));
+  --face: color-mix(in srgb, currentColor 11%, var(--shade));
+}
+.drawing {
+  position: relative;
+  margin: 22px 0 14px;
+}
+.tracks {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  color: var(--edge);
+}
+.tracks .trace-active {
+  color: var(--wire);
+}
+.tracks .flow-dash {
+  opacity: 0.57;
+}
+.stopped .flow-dash {
+  animation-play-state: paused;
+}
+.tracks text {
+  font: 13px var(--mono);
+  fill: rgb(var(--muted));
+}
+.lane {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font: 550 clamp(15px, 1.55cqw, 22px) var(--sans);
+  letter-spacing: -0.025em;
+}
+.station {
+  position: absolute;
+  width: 17%;
+  height: 19%;
+  transform: translate(-50%, -50%);
+  color: rgb(var(--muted));
+  transition: color 0.24s;
+}
+.station:hover,
+.station[aria-pressed="true"] {
+  color: var(--wire);
+}
+.device {
+  height: 100%;
+  margin: auto;
+  transition: transform 0.32s cubic-bezier(0.2, 0.65, 0.32, 1);
+}
+.station:hover .device {
+  transform: translateY(-4px);
+}
+.station > span {
+  position: absolute;
+  top: 104%;
+  left: 0;
+  width: 100%;
+  text-align: center;
+}
+.station strong,
+.station small {
+  display: block;
+}
+.station strong {
+  font-size: clamp(14px, 1.52cqw, 21px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: rgb(var(--ink));
+}
+.station[aria-pressed="true"] strong {
+  color: var(--wire);
+}
+.station small {
+  color: rgb(var(--muted));
+  font-size: clamp(12px, 1.19cqw, 16px);
+  margin-top: 2px;
+}
+.flow-toggle,
+.switch-stage button {
+  display: grid;
+  place-items: center;
+  border: var(--rule);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  transition: background 0.2s;
+}
+.flow-toggle {
+  position: absolute;
+  right: 0;
+  top: 0;
+  z-index: 1;
+}
+.switch-stage button:hover,
+.flow-toggle:hover {
+  background: rgb(var(--surface-2));
+}
+.inspection {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 3.5%;
+  align-items: center;
+  border-top: var(--rule);
+  min-height: 134px;
+  padding: 22px 0;
+}
+.inspection p {
+  font-size: 15px;
+  line-height: 1.55;
+  margin-top: 5px;
+  color: rgb(var(--muted));
+  max-width: 68ch;
+}
+.switch-stage {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.switch-stage span,
+.inspection code {
+  font: 12px var(--mono);
+  color: rgb(var(--muted));
+}
+.inspection code {
+  color: var(--wire);
+  min-width: 210px;
+  text-align: right;
+}
+.compact .drawing {
+  width: min(100%, 415px);
+  margin-inline: auto;
+}
+.compact .lane {
+  transform: translateY(-50%);
+  font-size: 16px;
+}
+.compact .station {
+  height: 7%;
+  width: 87%;
+  transform: translate(-10.35%, -50%);
+  display: flex;
+  gap: 6%;
+  align-items: center;
+  text-align: left;
+}
+.compact .station > span {
+  position: static;
+  width: auto;
+  text-align: left;
+}
+.compact .device {
+  width: 20.7%;
+  margin: 0;
+  flex: none;
+}
+.compact .station strong {
+  font-size: 16px;
+}
+.compact .station small {
+  font-size: 13px;
+}
+.compact .inspection {
+  grid-template-columns: 1fr;
+  gap: 10px;
+  padding: 16px 0;
+}
+.compact .inspection code {
+  text-align: left;
+}
+.compact .switch-stage {
+  justify-content: space-between;
+}
+@media (prefers-reduced-motion: reduce) {
+  .device {
+    transition: none;
+  }
+  .station:hover .device {
+    transform: none;
+  }
+}
+.switch-stage button.unpin {
+  display: none;
+}
+@media (max-width: 699px) {
+  .compact .inspection.pinned {
+    position: sticky;
+    bottom: 0;
+    background: rgb(var(--bg));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    z-index: 2;
+  }
+  .pinned .switch-stage button.unpin {
+    display: grid;
+  }
+  .compact .inspection p {
+    font-size: 14px;
+  }
+  .compact .station {
+    scroll-margin-bottom: 260px;
+  }
+}
+@media (min-width: 700px) {
+  .blueprint.compact {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    align-items: start;
+    gap: 6%;
+  }
+  .compact .inspection {
+    position: sticky;
+    top: 130px;
+    border: none;
+    gap: 20px;
+    margin-top: 60px;
+  }
+}

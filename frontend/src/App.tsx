@@ -11,6 +11,10 @@ function ScrollToTop() {
   const { pathname } = useLocation();
   useEffect(() => {
     try {
+      if (window.location.hash === "#architecture" && pathname === "/") {
+        const id=requestAnimationFrame(()=>document.getElementById("architecture")?.scrollIntoView({behavior:"instant"}));
+        return ()=>cancelAnimationFrame(id);
+      }
       window.scrollTo(0, 0);
     } catch {
       /* jsdom */

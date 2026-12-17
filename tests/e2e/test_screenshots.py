@@ -21,6 +21,31 @@ def _top(page) -> None:
     page.wait_for_timeout(300)
 
 
+def _charts_settled(page) -> None:
+    """Charts redraw (animated from zero) on every drift window: wait until series are drawn."""
+    page.wait_for_function(
+        "document.querySelectorAll('[data-testid=drift-histogram] .recharts-bar-rectangle').length > 0"
+        " && document.querySelectorAll('[data-testid=drift-trend] .recharts-line-curve').length > 0",
+        timeout=30_000,
+    )
+    page.wait_for_timeout(2500)  # let the bar/line animations finish
+
+
+def _full_page_shot(page, path, charts: bool = False) -> None:
+    """Full-page capture without the resize Playwright's full_page does mid-shot (responsive
+    charts redraw from zero on resize): grow the viewport to the page height first, settle, shoot."""
+    _top(page)
+    original = page.viewport_size
+    height = page.evaluate("document.documentElement.scrollHeight")
+    page.set_viewport_size({"width": original["width"], "height": height})
+    if charts:
+        _charts_settled(page)
+    else:
+        page.wait_for_timeout(800)
+    page.screenshot(path=path)
+    page.set_viewport_size(original)
+
+
 def new_page(browser: Browser, theme: str, mobile: bool = False):
     ctx = browser.new_context(
         viewport={"width": 390, "height": 844} if mobile else {"width": 1440, "height": 900},
@@ -49,8 +74,7 @@ def test_landing_screenshots(browser: Browser, base_url, theme):
     page.wait_for_timeout(600)
     page.get_by_test_id("features").screenshot(path=OUT / f"landing-features-{theme}.png")
     page.get_by_test_id("architecture").screenshot(path=OUT / f"landing-architecture-{theme}.png")
-    _top(page)
-    page.screenshot(path=OUT / f"landing-full-{theme}.png", full_page=True)
+    _full_page_shot(page, OUT / f"landing-full-{theme}.png")
 
 
 def test_landing_mobile_screenshot(browser: Browser, base_url):
@@ -66,17 +90,15 @@ def test_app_screenshots(browser: Browser, base_url, populated):
     expect(page.get_by_test_id("model-badge")).to_contain_text("v1", timeout=15_000)
     page.get_by_test_id("btn-normal").click()
     page.wait_for_timeout(4000)
-    _top(page)
-    page.screenshot(path=OUT / "app-idle-dark.png", full_page=True)
+    _full_page_shot(page, OUT / "app-idle-dark.png")
 
     page.get_by_test_id("btn-severe").click()
     # the pipeline heals in ~3 s, so any non-Healthy state proves the transition was observed
     expect(page.get_by_test_id("state-pill")).to_have_text(re.compile("Drift Detected|Retraining|Hot-Swapping"), timeout=60_000)
+    _charts_settled(page)
     page.get_by_test_id("drift-panel").screenshot(path=OUT / "app-drift-dark.png")
     expect(page.get_by_test_id("model-badge")).to_contain_text("v2", timeout=120_000)
-    page.wait_for_timeout(1500)
-    _top(page)
-    page.screenshot(path=OUT / "app-healed-dark.png", full_page=True)
+    _full_page_shot(page, OUT / "app-healed-dark.png", charts=True)
     page.get_by_test_id("registry-panel").screenshot(path=OUT / "app-registry-dark.png")
     page.get_by_test_id("event-log-toggle").click()
     page.wait_for_timeout(500)
@@ -90,6 +112,4 @@ def test_app_screenshots(browser: Browser, base_url, populated):
     light = new_page(browser, "light")
     light.goto(base_url + "/app")
     expect(light.get_by_test_id("model-badge")).to_contain_text("v2", timeout=15_000)
-    light.wait_for_timeout(1500)
-    _top(light)
-    light.screenshot(path=OUT / "app-healed-light.png", full_page=True)
+    _full_page_shot(light, OUT / "app-healed-light.png", charts=True)

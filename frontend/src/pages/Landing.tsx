@@ -1,16 +1,9 @@
+import { Field } from "../components/Field";
+import { Trace } from "../components/landing/Trace";
+import { gsap } from "gsap";
+import { Menu, X, ArrowUpRight } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import {
-  Activity,
-  ArrowRight,
-  Boxes,
-  Cloud,
-  Github,
-  Scale,
-  Terminal,
-  Undo2,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { Activity, ArrowRight, Boxes, Cloud, Github, Scale, Undo2, Zap, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import bench from "../data/benchmarks.json";
@@ -21,17 +14,39 @@ import { Logo } from "../components/ui/Logo";
 import { Reveal } from "../components/ui/Reveal";
 import { ThemeToggle } from "../components/ui/ThemeToggle";
 
-const GITHUB_URL = (import.meta.env.VITE_GITHUB_URL as string | undefined) ?? "https://github.com/nimishog/DriftGuard";
+const GITHUB_URL =
+  (import.meta.env.VITE_GITHUB_URL as string | undefined) ?? "https://github.com/nimishog/DriftGuard";
 
 /* ------------------------------------------------------------------ nav */
 function Nav() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const mm = gsap.matchMedia();
+    mm.add("(prefers-reduced-motion: no-preference)", () => {
+      gsap.from("nav > *", { y: -10, opacity: 0, duration: 0.55, stagger: 0.08, ease: "power3.out" });
+      gsap.from(".registration", {
+        scale: 0,
+        transformOrigin: "center",
+        stagger: 0.08,
+        delay: 0.7,
+        duration: 0.6,
+        ease: "back.out(2)",
+      });
+      const progress = gsap.quickTo(".reading", "scaleX", { duration: 0.22, ease: "power2.out" });
+      const update = () => progress(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight));
+      window.addEventListener("scroll", update, { passive: true });
+      update();
+      return () => window.removeEventListener("scroll", update);
+    });
+    return () => mm.revert();
+  }, []);
   return (
     <header className="sticky top-0 z-40 border-b border-line/60 bg-bg/70 backdrop-blur-xl">
       <nav className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <Link to="/" aria-label="DriftGuard home">
           <Logo />
         </Link>
-        <div className="hidden items-center gap-7 text-sm text-muted md:flex">
+        <div className="links hidden items-center gap-7 text-sm text-muted lg:flex">
           <a href="#architecture" className="hover:text-ink">
             Architecture
           </a>
@@ -55,10 +70,33 @@ function Nav() {
           </a>
           <ThemeToggle />
           <Link to="/app" data-testid="cta-launch" className="btn-primary hidden px-3.5 py-2 sm:inline-flex">
-            Launch <ArrowRight size={15} />
+            Launch app <ArrowUpRight size={16} />
           </Link>
+          <button
+            className="lg:hidden p-2"
+            aria-label="Toggle navigation"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {open ? <X /> : <Menu />}
+          </button>
         </div>
       </nav>
+      {open && (
+        <div className="lg:hidden grid px-6 pb-5 bg-bg">
+          {["Architecture", "Features", "How it works", "Benchmarks"].map((x, i) => (
+            <a
+              key={x}
+              className="border-t border-line py-3"
+              href={"#" + ["architecture", "features", "how", "benchmarks"][i]}
+              onClick={() => setOpen(false)}
+            >
+              {x}
+            </a>
+          ))}
+        </div>
+      )}
+      <div className="reading" />
     </header>
   );
 }
@@ -69,61 +107,48 @@ const HEADLINE = ["Models", "that", "heal", "themselves."];
 function Hero() {
   const reduce = useReducedMotion();
   return (
-    <section className="relative overflow-hidden">
-      <div className="grid-bg pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]" />
-      <div className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-accent/20 blur-[120px]" />
-      <div className="pointer-events-none absolute -right-40 top-40 h-[380px] w-[380px] rounded-full bg-accent-2/20 blur-[110px]" />
-
-      <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 pb-20 pt-16 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-24">
+    <section className="hero">
+      <Field />
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 stage">
         <div>
           <Reveal>
-            <span className="chip border-accent/30 bg-accent/10 text-accent">
-              <Activity size={13} /> Continuous training · MLOps · Event-driven
+            <span className="kicker">
+              <Activity size={16} /> Continuous training for ML models
             </span>
           </Reveal>
-          <h1 className="mt-6 text-[2.6rem] font-extrabold leading-[1.04] tracking-tight sm:text-6xl lg:text-[4.4rem]">
+          <h1>
             {HEADLINE.map((w, i) => (
               <span key={w}>
-              <motion.span
-                className={`inline-block ${i >= 2 ? "text-gradient" : ""}`}
-                initial={reduce ? false : { opacity: 0, y: 28, filter: "blur(8px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                transition={{ delay: 0.15 + i * 0.12, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-              >
-                {w}
-              </motion.span>
-              {i < HEADLINE.length - 1 ? " " : ""}
+                <motion.span
+                  className={`inline-block ${i >= 2 ? "script" : ""}`}
+                  initial={reduce ? false : { opacity: 0, y: 28, filter: "blur(8px)" }}
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  transition={{ delay: 0.15 + i * 0.12, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  {w}
+                </motion.span>
+                {i < HEADLINE.length - 1 ? " " : ""}
               </span>
             ))}
           </h1>
           <Reveal delay={0.55}>
-            <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted">
-              Event-driven drift detection, sandboxed retraining and zero-downtime hot-swaps.
-            </p>
-            <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted/90">
-              DriftGuard keeps a millisecond inference path untouched while a separate control plane watches every
-              feature with KS and PSI tests, spins up a capped trainer container, and promotes the challenger only if
-              it beats the champion.
+            <p className="intro">
+              When input data shifts, DriftGuard trains a replacement and compares it with the live model. Only a
+              better model goes live, with zero-downtime hot-swaps.
             </p>
           </Reveal>
           <Reveal delay={0.7} className="mt-9 flex flex-wrap items-center gap-3">
             <Link to="/app" data-testid="cta-launch" className="btn-primary px-5 py-3 text-[15px]">
-              Launch Mission Control <ArrowRight size={17} />
+              Mission Control <ArrowRight size={17} />
             </Link>
             <a href={GITHUB_URL} className="btn-ghost px-5 py-3 text-[15px]">
-              <Github size={17} /> View on GitHub
+              <Github size={17} /> GitHub <ArrowUpRight size={14} />
             </a>
           </Reveal>
-          <Reveal delay={0.85} className="mt-10 flex flex-wrap gap-x-8 gap-y-3 font-mono text-xs text-muted">
-            <span>
-              <span className="text-healthy">●</span> 7 containers · 1 compose file
-            </span>
-            <span>
-              <span className="text-accent">●</span> FastAPI · Redis Streams · SciPy
-            </span>
-            <span>
-              <span className="text-retrain">●</span> scales to $0 in the cloud
-            </span>
+          <Reveal delay={0.85} className="fine">
+            <span>Open source</span>
+            <span>Self-hosted</span>
+            <span>Docker Compose</span>
           </Reveal>
         </div>
         <Reveal delay={0.3} y={40}>
@@ -137,16 +162,21 @@ function Hero() {
 /* ---------------------------------------------------------- architecture */
 function Architecture() {
   return (
-    <section id="architecture" data-testid="architecture" className="mx-auto max-w-7xl scroll-mt-20 px-4 py-20 sm:px-6">
-      <Reveal className="mx-auto mb-12 max-w-2xl text-center">
+    <section
+      id="architecture"
+      data-testid="architecture"
+      className="mx-auto max-w-7xl scroll-mt-20 px-4 py-20 sm:px-6"
+    >
+      <Reveal className="archHeading mb-12">
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-accent">Architecture</p>
-        <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Two planes, one feedback loop</h2>
+        <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+          How a model <em>updates</em>
+        </h2>
         <p className="mt-4 text-muted">
-          Heavy compute never touches the request thread. Predictions are logged asynchronously, drift is judged on
-          sliding windows, and the new model arrives through an atomic pointer swap.
+          The API keeps serving predictions while a separate process checks for drift and trains a replacement. Select a component to follow the handoff.
         </p>
       </Reveal>
-      <Reveal className="panel p-4 sm:p-6">
+      <Reveal>
         <ArchitectureDiagram />
       </Reveal>
     </section>
@@ -204,10 +234,14 @@ function Features() {
     <section id="features" data-testid="features" className="mx-auto max-w-7xl scroll-mt-20 px-4 py-20 sm:px-6">
       <Reveal className="mb-12 max-w-2xl">
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-accent">Features</p>
-        <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Production MLOps patterns, end to end</h2>
-        <p className="mt-4 text-muted">Six mechanisms that keep the system deterministic, safe under concurrency and cheap to run.</p>
+        <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+          Safeguards for <em>live traffic</em>
+        </h2>
+        <p className="mt-4 text-muted">
+          Explore how the system isolates training, checks each candidate and restores earlier versions.
+        </p>
       </Reveal>
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="feature-list">
         {FEATURES.map((f, i) => (
           <Reveal key={f.title} delay={i * 0.07} className="h-full">
             <motion.article
@@ -218,9 +252,15 @@ function Features() {
             >
               <div
                 className="mb-5 grid h-11 w-11 place-items-center rounded-xl border"
-                style={{ color: `rgb(var(--${f.tone}))`, borderColor: `rgb(var(--${f.tone}) / 0.35)`, background: `rgb(var(--${f.tone}) / 0.1)` }}
+                style={{
+                  color: `rgb(var(--${f.tone}))`,
+                  borderColor: `rgb(var(--${f.tone}) / 0.35)`,
+                  background: `rgb(var(--${f.tone}) / 0.1)`,
+                }}
               >
-                <f.icon size={20} />
+                <f.icon size={22} />
+                <Trace index={i} />
+                <span className="index">0{i + 1}</span>
               </div>
               <h3 className="text-lg font-semibold tracking-tight">{f.title}</h3>
               <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{f.body}</p>
@@ -243,9 +283,15 @@ const PATHS = [
     tone: "accent",
     steps: [
       ["POST /predict", "A client or the simulator sends a feature vector."],
-      ["In-RAM inference", "The active model reference is read once; a compiled numpy scorer answers in about a millisecond."],
+      [
+        "In-RAM inference",
+        "The active model reference is read once; a compiled numpy scorer answers in about a millisecond.",
+      ],
       ["Respond with version", "Prediction, probability and the serving model_version go straight back."],
-      ["Log asynchronously", "A BackgroundTask XADDs features to feature_stream (MAXLEN ~10k). Redis down? Logged, swallowed, still serving."],
+      [
+        "Log asynchronously",
+        "A BackgroundTask XADDs features to feature_stream (MAXLEN ~10k). Redis down? Logged, swallowed, still serving.",
+      ],
     ],
   },
   {
@@ -253,11 +299,20 @@ const PATHS = [
     name: "Drift → retrain",
     tone: "retrain",
     steps: [
-      ["Window the stream", "The monitor reads feature_stream through a consumer group and archives every 200-sample window."],
-      ["Test every feature", "KS p-values and PSI against the active reference; telemetry is pushed to the dashboard."],
+      [
+        "Window the stream",
+        "The monitor reads feature_stream through a consumer group and archives every 200-sample window.",
+      ],
+      [
+        "Test every feature",
+        "KS p-values and PSI against the active reference; telemetry is pushed to the dashboard.",
+      ],
       ["Guard the compute", "Cooldown must have expired and SET retraining_lock NX EX 600 must succeed."],
       ["Spawn the trainer", "docker-py launches a capped sibling container on driftguard_net."],
-      ["Gate and promote", "Challenger beats champion on holdout F1 → atomic write, baseline refresh, POST /internal/reload."],
+      [
+        "Gate and promote",
+        "Challenger beats champion on holdout F1 → atomic write, baseline refresh, POST /internal/reload.",
+      ],
     ],
   },
   {
@@ -265,9 +320,15 @@ const PATHS = [
     name: "Inspect & rollback",
     tone: "swap",
     steps: [
-      ["Live event log", "Mission Control keeps an SSE connection to /events/stream and resumes from the last event id."],
+      [
+        "Live event log",
+        "Mission Control keeps an SSE connection to /events/stream and resumes from the last event id.",
+      ],
       ["Pick a version", "The registry table shows every version with its trigger cause, scores and status."],
-      ["Atomic swap back", "POST /internal/rollback validates the artifact, swaps the reference and flips the live pointer."],
+      [
+        "Atomic swap back",
+        "POST /internal/rollback validates the artifact, swaps the reference and flips the live pointer.",
+      ],
     ],
   },
 ] as const;
@@ -287,9 +348,15 @@ function HowItWorks() {
     <section id="how" data-testid="how-it-works" className="mx-auto max-w-7xl scroll-mt-20 px-4 py-20 sm:px-6">
       <Reveal className="mb-10 max-w-2xl">
         <p className="text-sm font-semibold uppercase tracking-[0.2em] text-accent">How it works</p>
-        <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Three independent execution paths</h2>
+        <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+          Trace a <em>request</em>
+        </h2>
       </Reveal>
-      <div className="grid gap-6 lg:grid-cols-[320px_1fr]" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>
+      <div
+        className="grid gap-6 lg:grid-cols-[320px_1fr]"
+        onMouseEnter={() => setPaused(true)}
+        onMouseLeave={() => setPaused(false)}
+      >
         <div className="flex gap-3 overflow-x-auto lg:flex-col" role="tablist">
           {PATHS.map((p, i) => (
             <button
@@ -333,7 +400,11 @@ function HowItWorks() {
                 <li key={title} className="relative flex gap-4">
                   <span
                     className="relative z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full border font-mono text-xs font-bold"
-                    style={{ color: `rgb(var(--${path.tone}))`, borderColor: `rgb(var(--${path.tone}) / 0.5)`, background: "rgb(var(--surface))" }}
+                    style={{
+                      color: `rgb(var(--${path.tone}))`,
+                      borderColor: `rgb(var(--${path.tone}) / 0.5)`,
+                      background: "rgb(var(--surface))",
+                    }}
                   >
                     {i + 1}
                   </span>
@@ -352,7 +423,14 @@ function HowItWorks() {
 }
 
 /* ------------------------------------------------------------ benchmarks */
-type Stat = { value: number | null; decimals: number; prefix?: string; suffix?: string; label: string; sub: string };
+type Stat = {
+  value: number | null;
+  decimals: number;
+  prefix?: string;
+  suffix?: string;
+  label: string;
+  sub: string;
+};
 
 function pct(v: number | null | undefined) {
   return v === null || v === undefined ? null : v * 100;
@@ -375,27 +453,56 @@ function Benchmarks() {
       decimals: 0,
       suffix: "%",
       label: "failed requests across a live hot-swap",
-      sub: b.hotswap.rps ? `k6 · ${b.hotswap.rps} RPS · v1→v2 mid-test · ${b.hotswap.total_requests?.toLocaleString()} reqs` : "k6 load test",
+      sub: b.hotswap.rps
+        ? `k6 · ${b.hotswap.rps} RPS · v1→v2 mid-test · ${b.hotswap.total_requests?.toLocaleString()} reqs`
+        : "k6 load test",
     },
-    { value: b.mttr_s, decimals: 1, suffix: " s", label: "MTTR: drift → fixed model live", sub: "detect · spawn · retrain · swap" },
+    {
+      value: b.mttr_s,
+      decimals: 1,
+      suffix: " s",
+      label: "MTTR: drift → fixed model live",
+      sub: "detect · spawn · retrain · swap",
+    },
     {
       value: pct(b.recovery.acc_post),
       decimals: 0,
       suffix: "%",
       label: "accuracy after auto-retrain",
-      sub: b.recovery.acc_drift !== null ? `down to ${(b.recovery.acc_drift * 100).toFixed(0)}% under concept drift` : "under concept drift",
+      sub:
+        b.recovery.acc_drift !== null
+          ? `down to ${(b.recovery.acc_drift * 100).toFixed(0)}% under concept drift`
+          : "under concept drift",
     },
-    { value: b.detection.ks_ms, decimals: 1, suffix: " ms", label: "drift tests per window", sub: "6 features · 200 samples" },
+    {
+      value: b.detection.ks_ms,
+      decimals: 1,
+      suffix: " ms",
+      label: "drift tests per window",
+      sub: "6 features · 200 samples",
+    },
     { value: pct(b.detection.fpr), decimals: 1, suffix: "%", label: "false-alarm rate", sub: "on clean traffic" },
-    { value: b.hotswap.p95_ms, decimals: 1, suffix: " ms", label: "p95 latency under load", sub: "server round-trip, k6" },
+    {
+      value: b.hotswap.p95_ms,
+      decimals: 1,
+      suffix: " ms",
+      label: "p95 latency under load",
+      sub: "server round-trip, k6",
+    },
   ];
   return (
-    <section id="benchmarks" data-testid="benchmark-strip" className="relative scroll-mt-20 border-y border-line/60 bg-surface/40 py-20">
+    <section
+      id="benchmarks"
+      data-testid="benchmark-strip"
+      className="relative scroll-mt-20 border-y border-line/60 bg-surface/40 py-20"
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         <Reveal className="mb-12 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm font-semibold uppercase tracking-[0.2em] text-accent">Benchmarks</p>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">Measured, not claimed</h2>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+              Recovery and <em>request latency</em>
+            </h2>
           </div>
           <p className="max-w-md text-sm text-muted">
             Reproducible with <code className="rounded bg-bg/70 px-1.5 py-0.5 font-mono text-xs">make k6</code> and{" "}
@@ -421,14 +528,33 @@ function Benchmarks() {
 }
 
 /* --------------------------------------------------------------- marquee */
-const TECH = ["FastAPI", "Uvicorn", "Redis Streams", "SciPy", "scikit-learn", "Docker SDK", "React", "Vite", "Tailwind", "Recharts", "Framer Motion", "Prometheus", "k6", "Cloud Run", "Cloudflare R2", "Upstash", "GitHub Actions"];
-
+const TECH = [
+  "FastAPI",
+  "Redis",
+  "SciPy",
+  "Docker",
+  "scikit-learn",
+  "Prometheus",
+  "React",
+  "Python",
+  "Vite",
+  "Tailwind CSS",
+  "Cloudflare",
+  "GitHub Actions",
+];
 function Marquee() {
   return (
-    <div className="relative overflow-hidden py-10 [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]">
+    <div className="stack relative overflow-hidden py-10 [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]">
       <div className="flex w-max animate-marquee gap-3">
         {[...TECH, ...TECH].map((t, i) => (
-          <span key={i} className="whitespace-nowrap rounded-full border border-line bg-surface/60 px-4 py-1.5 font-mono text-xs text-muted">
+          <span
+            key={i}
+            className="whitespace-nowrap rounded-full border border-line bg-surface/60 px-4 py-1.5 font-mono text-xs text-muted"
+          >
+            <i
+              aria-hidden="true"
+              style={{ maskImage: "url(/stack/" + t.toLowerCase().replace(/[- ]/g, "") + ".svg)" }}
+            />
             {t}
           </span>
         ))}
@@ -443,8 +569,10 @@ function FinalCta() {
     <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6">
       <Reveal className="panel relative overflow-hidden p-10 text-center sm:p-14">
         <div className="pointer-events-none absolute -bottom-32 left-1/2 h-72 w-[700px] -translate-x-1/2 rounded-full bg-accent/20 blur-[100px]" />
-        <Terminal className="mx-auto text-accent" size={28} />
-        <h2 className="relative mt-4 text-3xl font-bold tracking-tight sm:text-4xl">Break it on purpose. Watch it heal.</h2>
+        <Field />
+        <h2 className="relative mt-4 text-3xl font-bold tracking-tight sm:text-4xl">
+          Run a <em>drift simulation</em>
+        </h2>
         <p className="relative mx-auto mt-4 max-w-xl text-muted">
           Inject severe drift from the dashboard and follow every transition live, from KS breach to hot-swap.
         </p>
@@ -462,15 +590,16 @@ function FinalCta() {
 
 export default function Landing() {
   return (
-    <div className="min-h-screen">
+    <div className="landing min-h-screen">
       <Nav />
       <main>
         <Hero />
+        <Marquee />
         <Architecture />
         <Features />
         <HowItWorks />
         <Benchmarks />
-        <Marquee />
+
         <FinalCta />
       </main>
     </div>

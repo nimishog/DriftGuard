@@ -6,15 +6,20 @@ import { fmt } from "../../lib/format";
 import { Tip } from "../ui/Tooltip";
 
 const REG_TIPS = {
-  latest: "The most recent training run: the incumbent champion and the retrained challenger were scored on the same holdout taken from the drifted window.",
-  champion: "F1 of the model that was serving when drift hit, measured on the drifted holdout. Low = the old model no longer fits the new data.",
+  latest:
+    "The most recent training run: the incumbent champion and the retrained challenger were scored on the same holdout taken from the drifted window.",
+  champion:
+    "F1 of the model that was serving when drift hit, measured on the drifted holdout. Low = the old model no longer fits the new data.",
   challenger: "F1 of the freshly retrained model on the same holdout.",
-  delta: "Challenger minus champion F1. The gate promotes only if ΔF1 ≥ 0.03, so a lucky small win can't replace a good model.",
+  delta:
+    "Challenger minus champion F1. The gate promotes only if ΔF1 ≥ 0.03, so a lucky small win can't replace a good model.",
   gate: "Gate decision: promoted (challenger now serves traffic), rejected (champion kept) or bootstrap (the initial v1).",
   champCol: "Champion F1 on the holdout at the time this version was trained (— for the bootstrap model).",
   scoreCol: "This version's own holdout F1 when it was evaluated.",
-  statusCol: "Active = serving now · Archived = previous version, can be restored · Rejected = failed the gate, never served.",
-  rollback: "Instantly switch serving back to this version using the same zero-downtime swap. Requires the admin key on public deployments.",
+  statusCol:
+    "Active = serving now · Archived = previous version, can be restored · Rejected = failed the gate, never served.",
+  rollback:
+    "Instantly switch serving back to this version using the same zero-downtime swap. Requires the admin key on public deployments.",
   trigger: "What caused this version: bootstrap, or drift on the listed features.",
 };
 
@@ -24,7 +29,17 @@ const statusClass: Record<ModelRow["status"], string> = {
   Rejected: "text-danger border-danger/40 bg-danger/10",
 };
 
-function ScoreBar({ label, value, tone, tip }: { label: string; value: number | null; tone: string; tip: string }) {
+function ScoreBar({
+  label,
+  value,
+  tone,
+  tip,
+}: {
+  label: string;
+  value: number | null;
+  tone: string;
+  tip: string;
+}) {
   return (
     <div>
       <div className="flex items-baseline justify-between">
@@ -52,7 +67,10 @@ export function RegistryPanel({ data, onChanged }: { data: ModelsResponse | null
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = data?.latest_run ?? null;
-  const delta = latest && latest.champion_score !== null && latest.challenger_score !== null ? latest.challenger_score - latest.champion_score : null;
+  const delta =
+    latest && latest.champion_score !== null && latest.challenger_score !== null
+      ? latest.challenger_score - latest.champion_score
+      : null;
 
   async function rollback(version: string) {
     setPending(version);
@@ -70,7 +88,7 @@ export function RegistryPanel({ data, onChanged }: { data: ModelsResponse | null
   return (
     <section data-testid="registry-panel" className="panel flex h-full flex-col p-5">
       <h2 className="panel-title">
-        <Database size={14} /> Champion vs Challenger &amp; Registry
+        <Database size={14} /> Model registry
       </h2>
 
       <div data-testid="champion-challenger" className="mt-4 rounded-xl border border-line/70 bg-bg/30 p-4">
@@ -81,17 +99,41 @@ export function RegistryPanel({ data, onChanged }: { data: ModelsResponse | null
               Latest run {latest ? <b className="font-mono text-ink">{latest.version}</b> : null}
             </Tip>
           </span>
-          {latest && <Tip text={REG_TIPS.gate} align="right" icon={false}><span className={`chip ${statusClass[latest.status]}`}>{latest.status === "Rejected" ? "Gate: rejected" : latest.champion_score === null ? "Bootstrap" : "Gate: promoted"}</span></Tip>}
+          {latest && (
+            <Tip text={REG_TIPS.gate} align="right" icon={false}>
+              <span className={`chip ${statusClass[latest.status]}`}>
+                {latest.status === "Rejected"
+                  ? "Gate: rejected"
+                  : latest.champion_score === null
+                    ? "Bootstrap"
+                    : "Gate: promoted"}
+              </span>
+            </Tip>
+          )}
         </div>
         {latest ? (
           <div className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-            <ScoreBar label="Champion F1 (holdout)" value={latest.champion_score} tone="muted" tip={REG_TIPS.champion} />
-            <ScoreBar label="Challenger F1 (holdout)" value={latest.challenger_score} tone={latest.status === "Rejected" ? "danger" : "healthy"} tip={REG_TIPS.challenger} />
+            <ScoreBar
+              label="Champion F1 (holdout)"
+              value={latest.champion_score}
+              tone="muted"
+              tip={REG_TIPS.champion}
+            />
+            <ScoreBar
+              label="Challenger F1 (holdout)"
+              value={latest.challenger_score}
+              tone={latest.status === "Rejected" ? "danger" : "healthy"}
+              tip={REG_TIPS.challenger}
+            />
             <div className="text-right font-mono text-sm">
               <div className="text-[11px] text-muted">
-                <Tip text={REG_TIPS.delta} align="right">ΔF1</Tip>
+                <Tip text={REG_TIPS.delta} align="right">
+                  ΔF1
+                </Tip>
               </div>
-              <div className={delta === null ? "text-muted" : delta > 0 ? "text-healthy" : "text-danger"}>{delta === null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(3)}`}</div>
+              <div className={delta === null ? "text-muted" : delta > 0 ? "text-healthy" : "text-danger"}>
+                {delta === null ? "—" : `${delta > 0 ? "+" : ""}${delta.toFixed(3)}`}
+              </div>
             </div>
           </div>
         ) : (
@@ -108,10 +150,14 @@ export function RegistryPanel({ data, onChanged }: { data: ModelsResponse | null
                 <Tip text={REG_TIPS.trigger}>Trigger cause</Tip>
               </th>
               <th className="py-2 pr-3 text-right font-medium">
-                <Tip text={REG_TIPS.champCol} align="right">Champ F1</Tip>
+                <Tip text={REG_TIPS.champCol} align="right">
+                  Champ F1
+                </Tip>
               </th>
               <th className="py-2 pr-3 text-right font-medium">
-                <Tip text={REG_TIPS.scoreCol} align="right">Score</Tip>
+                <Tip text={REG_TIPS.scoreCol} align="right">
+                  Score
+                </Tip>
               </th>
               <th className="py-2 pr-3 font-medium">
                 <Tip text={REG_TIPS.statusCol}>Status</Tip>
@@ -121,12 +167,20 @@ export function RegistryPanel({ data, onChanged }: { data: ModelsResponse | null
           </thead>
           <tbody>
             {(data?.models ?? []).map((m) => (
-              <tr key={m.version} className={`border-b border-line/40 last:border-0 ${m.is_active ? "bg-accent/5" : ""}`}>
+              <tr
+                key={m.version}
+                className={`border-b border-line/40 last:border-0 ${m.is_active ? "bg-accent/5" : ""}`}
+              >
                 <td className="py-2.5 pr-3 font-mono font-semibold">{m.version}</td>
-                <td className="max-w-[180px] truncate py-2.5 pr-3 font-mono text-xs text-muted" title={m.trigger_cause}>
+                <td
+                  className="max-w-[180px] truncate py-2.5 pr-3 font-mono text-xs text-muted"
+                  title={m.trigger_cause}
+                >
                   {m.trigger_cause}
                 </td>
-                <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-muted">{fmt(m.champion_score)}</td>
+                <td className="py-2.5 pr-3 text-right font-mono tabular-nums text-muted">
+                  {fmt(m.champion_score)}
+                </td>
                 <td className="py-2.5 pr-3 text-right font-mono tabular-nums">{fmt(m.challenger_score)}</td>
                 <td className="py-2.5 pr-3">
                   <span className={`chip ${statusClass[m.status]}`}>{m.status}</span>
